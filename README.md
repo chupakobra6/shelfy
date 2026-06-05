@@ -160,7 +160,7 @@ convention and keeps parser fixtures close to the code that owns them.
 | `cmd/pipeline-worker` | Background text/audio ingestion process. |
 | `cmd/scheduler-worker` | Digest and cleanup scheduler. |
 | `cmd/migrate` | Database migration entrypoint. |
-| `cmd/vosk-transcribe` | Small platform-specific ASR helper binary with per-file and `--session` modes. |
+| `cmd/vosk-transcribe` | Small platform-specific ASR helper binary. |
 | `cmd/ingest-benchmark` | Benchmark CLI split into runtime, evaluation, and report files. |
 | `cmd/e2e-triage` | Compact local triage helpers for failed e2e runs. |
 | `internal/bot` | Telegram UX flow, callbacks, dashboard, and drafts. |
