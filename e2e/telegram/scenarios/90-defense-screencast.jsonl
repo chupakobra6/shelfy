@@ -1,0 +1,19 @@
+# One-minute defense screencast: dashboard, text product draft, save, list, close, and stats.
+{"id":"select_chat","action":"select_chat","chat":"@your_bot_username"}
+{"id":"open_dashboard","action":"send_text","text":"/dashboard"}
+{"id":"wait_dashboard","action":"wait","timeout_ms":30000}
+{"id":"send_demo_product","action":"send_text","text":"йогуртзащита завтра"}
+{"id":"wait_demo_draft","action":"wait","timeout_ms":30000}
+{"id":"confirm_demo_draft","action":"click_button","button_text":"✅ Сохранить"}
+{"id":"wait_demo_saved","action":"wait","timeout_ms":30000}
+{"id":"open_demo_list","action":"click_button","button_text":"📋 Список"}
+{"id":"wait_demo_list","action":"wait","timeout_ms":30000}
+{"id":"open_demo_product","action":"click_button","button_text":"👀 йогуртзащита"}
+{"id":"wait_demo_product","action":"wait","timeout_ms":30000}
+{"id":"mark_demo_consumed","action":"click_button","button_text":"✅ Съедено"}
+{"id":"wait_demo_closed","action":"wait","timeout_ms":30000}
+{"id":"back_home_after_demo_close","action":"click_button","button_text":"⬅️ Назад"}
+{"id":"wait_demo_home","action":"wait","timeout_ms":30000}
+{"id":"open_demo_stats","action":"click_button","button_text":"📊 Статистика"}
+{"id":"wait_demo_stats","action":"wait","timeout_ms":30000}
+{"id":"dump_defense_screencast","action":"dump_state"}
