@@ -1,60 +1,55 @@
 # One-minute defense screencast: home screen, text input, voice draft, near-expiry list, product close, and stats.
 {"id":"select_chat","action":"select_chat","chat":"@your_bot_username"}
 {"id":"clean_visible_history","action":"delete_visible_messages","max_batches":2}
-{"id":"note_home","action":"send_bot_note","text":"1/6 Shelfy ведет учет в одном закрепленном экране: текущие продукты, ближайшие сроки и быстрые действия."}
-{"id":"pause_before_home","action":"sleep","timeout_ms":1800}
+{"id":"note_home","action":"send_bot_note","text":"1/5 Shelfy ведет учет в одном закрепленном экране: текущие продукты, ближайшие сроки и быстрые действия."}
+{"id":"pause_before_home","action":"sleep","timeout_ms":500}
 {"id":"open_dashboard","action":"send_text","text":"/dashboard"}
 {"id":"wait_dashboard","action":"wait","timeout_ms":30000}
-{"id":"pause_home","action":"sleep","timeout_ms":2500}
-{"id":"delete_note_home","action":"delete_visible_messages","message_text":"1/6 Shelfy","max_batches":2}
-{"id":"note_text_input","action":"send_bot_note","text":"2/6 Добавляем продукт одной фразой: пользователь пишет название и срок обычным текстом."}
-{"id":"pause_before_text_input","action":"sleep","timeout_ms":1800}
+{"id":"pause_home","action":"sleep","timeout_ms":1000}
+{"id":"delete_note_home","action":"delete_visible_messages","message_text":"1/5 Shelfy","max_batches":2}
+{"id":"note_text_input","action":"send_bot_note","text":"2/5 Продукт добавляется одной фразой: Shelfy выделяет название, дату и источник, но сохраняет только после подтверждения."}
+{"id":"pause_before_text_input","action":"sleep","timeout_ms":500}
 {"id":"send_text_product","action":"send_text","text":"йогурт демо завтра"}
 {"id":"wait_text_draft","action":"wait","timeout_ms":30000}
 {"id":"wait_text_cleaner_done","action":"assert_not_visible_text","text":"Идёт умное распознавание","timeout_ms":60000}
-{"id":"delete_note_text_input","action":"delete_visible_messages","message_text":"2/6 Добавляем продукт","max_batches":2}
-{"id":"pause_text_draft","action":"sleep","timeout_ms":2500}
-{"id":"note_text_draft","action":"send_bot_note","text":"3/6 Система выделяет название, дату и источник ввода. Пользователь проверяет черновик перед сохранением."}
-{"id":"pause_before_text_save","action":"sleep","timeout_ms":1500}
+{"id":"delete_note_text_input","action":"delete_visible_messages","message_text":"2/5 Продукт добавляется","max_batches":2}
+{"id":"pause_text_draft","action":"sleep","timeout_ms":800}
 {"id":"save_text_draft","action":"click_button","button_text":"✅ Сохранить","message_text":"йогурт демо"}
 {"id":"wait_text_saved","action":"wait","timeout_ms":30000}
-{"id":"delete_note_text_draft","action":"delete_visible_messages","message_text":"3/6 Система выделяет","max_batches":2}
-{"id":"pause_text_saved","action":"sleep","timeout_ms":1200}
-{"id":"note_voice_input","action":"send_bot_note","text":"4/6 Голосовой ввод проходит тот же сценарий: сообщение распознается и превращается в карточку продукта."}
-{"id":"pause_before_voice","action":"sleep","timeout_ms":1800}
+{"id":"pause_text_saved","action":"sleep","timeout_ms":300}
+{"id":"note_voice_input","action":"send_bot_note","text":"3/5 Голосовой ввод проходит тот же сценарий: сообщение распознается и превращается в карточку продукта."}
+{"id":"pause_before_voice","action":"sleep","timeout_ms":500}
 {"id":"send_voice_product","action":"send_voice","path":"@fixtures/e2e-voice.ogg"}
 {"id":"wait_voice_processing","action":"wait","timeout_ms":30000}
 {"id":"wait_voice_draft","action":"wait","timeout_ms":45000}
 {"id":"assert_voice_draft_visible","action":"assert_visible_text","text":"Источник: голосовое","timeout_ms":60000}
 {"id":"wait_voice_cleaner_done","action":"assert_not_visible_text","text":"Идёт умное распознавание","timeout_ms":60000}
-{"id":"delete_note_voice_input","action":"delete_visible_messages","message_text":"4/6 Голосовой ввод","max_batches":2}
-{"id":"pause_voice_draft","action":"sleep","timeout_ms":2500}
-{"id":"note_voice_cancel","action":"send_bot_note","text":"Голосовой черновик показан; для короткой записи второй продукт не сохраняем."}
-{"id":"pause_before_voice_cancel","action":"sleep","timeout_ms":1200}
+{"id":"delete_note_voice_input","action":"delete_visible_messages","message_text":"3/5 Голосовой ввод","max_batches":2}
+{"id":"pause_voice_draft","action":"sleep","timeout_ms":800}
+{"id":"pause_before_voice_cancel","action":"sleep","timeout_ms":300}
 {"id":"cancel_voice_draft","action":"click_button","button_text":"↩️ Отмена","message_text":"Источник: голосовое"}
 {"id":"wait_after_voice_cancel","action":"assert_not_visible_text","text":"Источник: голосовое","timeout_ms":30000}
-{"id":"delete_note_voice_cancel","action":"delete_visible_messages","message_text":"Голосовой черновик показан","max_batches":2}
-{"id":"pause_after_voice_cancel","action":"sleep","timeout_ms":1000}
-{"id":"note_soon","action":"send_bot_note","text":"5/6 Раздел ближайших сроков показывает, какие продукты требуют внимания в ближайшие дни."}
-{"id":"pause_before_soon","action":"sleep","timeout_ms":1500}
+{"id":"pause_after_voice_cancel","action":"sleep","timeout_ms":300}
+{"id":"note_soon","action":"send_bot_note","text":"4/5 Раздел ближайших сроков показывает, какие продукты требуют внимания в ближайшие дни."}
+{"id":"pause_before_soon","action":"sleep","timeout_ms":500}
 {"id":"open_soon_products","action":"click_button","button_text":"⏰ Скоро","message_text":"Главная"}
 {"id":"wait_soon_products","action":"wait","timeout_ms":30000}
-{"id":"pause_soon_products","action":"sleep","timeout_ms":2200}
-{"id":"delete_note_soon","action":"delete_visible_messages","message_text":"5/6 Раздел ближайших","max_batches":2}
+{"id":"pause_soon_products","action":"sleep","timeout_ms":800}
+{"id":"delete_note_soon","action":"delete_visible_messages","message_text":"4/5 Раздел ближайших","max_batches":2}
 {"id":"open_demo_product","action":"click_button","button_text":"👀 йогурт демо","message_text":"Скоро истекают"}
 {"id":"wait_demo_product","action":"wait","timeout_ms":30000}
-{"id":"pause_product_card","action":"sleep","timeout_ms":2000}
+{"id":"pause_product_card","action":"sleep","timeout_ms":700}
 {"id":"mark_demo_consumed","action":"click_button","button_text":"✅ Съедено","message_text":"йогурт демо"}
 {"id":"wait_demo_closed","action":"wait","timeout_ms":30000}
-{"id":"pause_demo_closed","action":"sleep","timeout_ms":1500}
+{"id":"pause_demo_closed","action":"sleep","timeout_ms":500}
 {"id":"back_home_after_demo_close","action":"click_button","button_text":"⬅️ Назад"}
 {"id":"wait_demo_home","action":"wait","timeout_ms":30000}
-{"id":"pause_demo_home","action":"sleep","timeout_ms":1000}
-{"id":"note_stats","action":"send_bot_note","text":"6/6 После закрытия продукта статистика показывает итог: запись больше не требует внимания."}
-{"id":"pause_before_stats","action":"sleep","timeout_ms":1500}
+{"id":"pause_demo_home","action":"sleep","timeout_ms":300}
+{"id":"note_stats","action":"send_bot_note","text":"5/5 После закрытия продукта статистика показывает итог: запись больше не требует внимания."}
+{"id":"pause_before_stats","action":"sleep","timeout_ms":500}
 {"id":"open_demo_stats","action":"click_button","button_text":"📊 Статистика","message_text":"Главная"}
 {"id":"wait_demo_stats","action":"wait","timeout_ms":30000}
-{"id":"pause_demo_stats","action":"sleep","timeout_ms":2500}
-{"id":"delete_note_stats","action":"delete_visible_messages","message_text":"6/6 После закрытия","max_batches":2}
-{"id":"pause_final_stats","action":"sleep","timeout_ms":2000}
+{"id":"pause_demo_stats","action":"sleep","timeout_ms":900}
+{"id":"delete_note_stats","action":"delete_visible_messages","message_text":"5/5 После закрытия","max_batches":2}
+{"id":"pause_final_stats","action":"sleep","timeout_ms":400}
 {"id":"dump_defense_screencast","action":"dump_state"}
