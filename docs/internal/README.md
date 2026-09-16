@@ -1,22 +1,11 @@
-# Internal Development Notes
+# Документация разработки
 
-These files are not the public product documentation. They exist to preserve
-implementation notes, copy-work metadata, benchmark context, and local backlog
-items that are useful for maintainers and coding agents.
+Здесь находятся действующие правила работы с текстами, замерами, настройкой модели и открытые продуктовые задачи. Публичное описание и запуск — в корневом [README](../../README.md).
 
-## Files
+- [copy-spec.md](copy-spec.md) — требования к русским текстам интерфейса.
+- [message-inventory.ru.yaml](message-inventory.ru.yaml) — метаданные сообщений и сценариев. Исполняемый каталог находится в [assets/copy/runtime.ru.yaml](../../assets/copy/runtime.ru.yaml).
+- [ingest-benchmark.md](ingest-benchmark.md) — оценка разбора текста и голоса.
+- [voice-cleaner-tuning.md](voice-cleaner-tuning.md) — подготовка примеров и оценка модели очистки текста.
+- [backlog.md](backlog.md) — открытые местные задачи до переноса в GitHub issues.
 
-- [copy-spec.md](./copy-spec.md) describes how runtime Russian copy should be
-  generated and reviewed.
-- [message-inventory.ru.yaml](./message-inventory.ru.yaml) is the metadata
-  companion for copy work. Runtime strings stay in
-  [`assets/copy/runtime.ru.yaml`](../../assets/copy/runtime.ru.yaml).
-- [ingest-benchmark.md](./ingest-benchmark.md) documents the text and voice
-  ingestion benchmark.
-- [voice-cleaner-tuning.md](./voice-cleaner-tuning.md) records the current
-  cleaner-only LLM tuning workflow.
-- [backlog.md](./backlog.md) keeps local product backlog notes until they are
-  promoted to GitHub issues.
-
-Public setup and product positioning belong in the root
-[`README.md`](../../README.md).
+Обновляй документы на месте по текущему устройству проекта. Выполненные планы заменяй действующей процедурой; причины решений и открытые вопросы сохраняй, историю изменений оставляй в Git.

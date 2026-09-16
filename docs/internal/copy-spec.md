@@ -1,84 +1,27 @@
-# Shelfy Copy Spec
+# Тексты интерфейса Shelfy
 
-This document is intended for a separate model that will generate all user-facing Russian copy for Shelfy.
+Используй эти требования при создании и проверке русских текстов. Рабочий каталог — `assets/copy/runtime.ru.yaml`, метаданные сообщений и сценариев — `docs/internal/message-inventory.ru.yaml`.
 
-Runtime strings live in `assets/copy/runtime.ru.yaml`.
-Message metadata and scenario inventory live in `docs/internal/message-inventory.ru.yaml`.
+## Контекст продукта
 
-## Product context
+Shelfy помогает следить за сроками годности продуктов через Telegram. Главный экран — одна закреплённая панель; временные карточки короткие и освобождают чат после действия. Общение спокойное, точное и практичное.
 
-- Shelfy is a personal Telegram bot for tracking product expiration dates.
-- The UX is intentionally low-noise: one pinned dashboard, short transient cards, minimal chat pollution.
-- The bot is helpful, precise, calm, and practical.
+## Голос и оформление
 
-## Tone of voice
+- Пиши дружелюбно и ясно, без многословия и механических формулировок. Если нужен ввод, одной короткой фразой объясняй следующее действие.
+- Используй 1–2 смысловых emoji на блок сообщения: еда, время, список, предупреждение, подтверждение, входящие или очистка.
+- Кнопки короткие, обычно 1–2 слова; название выражает действие или состояние.
+- Главная панель удобно помещается на экране телефона. Карточка черновика по возможности укладывается в 8 строк, сообщение об ошибке или неподдерживаемом типе — в 1–3 строки. Дайджест группирует продукты и легко просматривается.
+- Маркированный список используй, когда он помогает быстро найти продукт. Сохраняй невысокую плотность строки и единый формат дат.
 
-- Friendly and clear, not chatty.
-- Never robotic.
-- Never vague.
-- Always action-oriented.
-- Always explain the next user action in one short sentence if the flow needs input.
+## Ошибки, напоминания и уточнения
 
-## Emoji rules
+При ошибке объясни, что произошло и что пользователь может сделать дальше, без обвинения и технических подробностей.
 
-- Emoji are required in user-facing messages.
-- Use 1-2 emoji per message block, not more.
-- Emoji must support meaning, not decorate randomly.
-- Prefer food, time, checklist, warning, confirmation, inbox, and cleanup-adjacent emoji.
+Утренний дайджест помогает действовать без излишней тревоги. Для истёкшего срока допустима более прямая формулировка; приближающийся срок описывай мягче. Предлагай завершить работу с продуктом: съесть, выбросить или удалить.
 
-## Button style
+В неполном черновике назови отсутствующее поле. Неоднозначную дату уточняй. Название и дату формулируй по уверенно извлечённым сведениям.
 
-- Buttons should be short.
-- Buttons should be imperative or state-based.
-- Avoid long button text.
-- Prefer 1-2 words.
+## Контракт каталога
 
-## Message length
-
-- Dashboard text should fit comfortably on one phone screen.
-- Draft cards should stay under 8 lines when possible.
-- Error and unsupported-type feedback should usually fit in 1-3 short lines.
-- Digest messages should be scannable and grouped.
-
-## Lists
-
-- Use bullets for multiple products only when that improves scanning.
-- Keep per-line density low.
-- If a list has dates, align the date pattern consistently.
-
-## Error message rules
-
-- State what happened.
-- State what the user can do next.
-- Do not blame the user.
-- Do not expose technical internals.
-
-## Reminder and digest rules
-
-- Morning digest should feel useful, not alarming by default.
-- Expired products can be more direct.
-- “Soon to expire” should be softer than “expired”.
-- Encourage closure actions: eat, discard, or delete.
-
-## Ambiguity rules
-
-- If a draft is incomplete, say exactly which field is missing.
-- If date interpretation is ambiguous, ask for clarification instead of pretending certainty.
-- Do not invent product names or dates that were not extracted confidently.
-
-## Catalog contract
-
-Every catalog entry must preserve:
-
-- `message_id`
-- where it appears
-- when it appears
-- expected user action
-- whether the message is auto-deleted
-- interpolation fields
-- button references
-
-The generated copy must remain compatible with these fields.
-
-Do not put operational metadata back into `assets/copy/runtime.ru.yaml`.
-That file is runtime-only and should contain just labels and message templates.
+При правке сохраняй совместимость текста с `message_id`, местом и условием появления, ожидаемым действием пользователя, автоудалением, полями подстановки и ссылками на кнопки. Операционные метаданные остаются в inventory; рабочий каталог содержит подписи и шаблоны сообщений.

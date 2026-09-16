@@ -1,112 +1,85 @@
-# Ingest Benchmark
+# Бенчмарк разбора текста и голоса
 
-This benchmark now separates two different questions:
+Бенчмарк разделяет два вопроса:
 
-- `text`: parser-only regression coverage for typed or transcript-like inputs
-- `voice`: public human-speech end-to-end checks for `Vosk -> normalized transcript -> maybe cleaner -> final card`
+- `text` — регрессионная оценка парсера на набранном тексте и фразах, похожих на расшифровку;
+- `voice` — обработка публичной человеческой речи: Vosk → нормализованный текст → без очистки или с одним проходом модели, в зависимости от сравниваемого варианта → итоговая карточка.
 
-Synthetic audio fixtures are no longer used. Public media cases are asset-backed: the corpus pins either a repo-local `asset_path` or a downloadable public `download_url` plus checksum and source metadata.
+Корпус `internal/ingest/testdata/benchmark_corpus.json` содержит 200 случаев: 100 текстовых и 100 голосовых. Простейшие слова с очевидной датой проверяются отдельно пакетными тестами; основной результат относится к сложным сценариям.
 
-The corpus lives in:
+Аудио закреплено локальным `asset_path`, публичным `download_url` либо парой `dataset` + `source_id`, с контрольной суммой и метаданными источника. Голосовая часть состоит из 30 локальных фрагментов Golos в `internal/ingest/testdata/benchmark_audio/` и 70 строк набора, загружаемых по запросу. Синтетическая речь в этом корпусе не используется.
 
-- `internal/ingest/testdata/benchmark_corpus.json`
+Текстовая часть охватывает сопоставимую сложность: бренды, количество и упаковку, магазин и доставку, сокращение до полезного названия, ввод только даты и шум распознавания.
 
-The main corpus is now `200` cases:
+## Варианты
 
-- `100` text cases
-- `100` voice cases
+- `text_fast_only` — детерминированный разбор без модели очистки.
+- `text_fast_plus_cleaner` — первая быстрая карточка и один проход очистки нормализованного текста до оценки итогового результата.
+- `voice_vosk_fast_only` — публичное аудио → Vosk → нормализация → детерминированный разбор.
+- `voice_vosk_fast_plus_cleaner` — тот же голосовой путь с одним проходом очистки.
 
-Trivial happy-path cases were removed from the main score. Basic one-word or obvious parser correctness is still covered by unit and regression tests, not by the headline benchmark.
+Это сравниваемые варианты бенчмарка. В боте после каждой созданной быстрой карточки ставится фоновая очистка; модель видит текст, а конечный кандидат строится локальным кодом. Закрытую или редактируемую карточку обработчик очистки пропускает.
 
-Voice now uses a hybrid public corpus:
+## Запуск
 
-- `30` repo-local pinned Golos clips under `internal/ingest/testdata/benchmark_audio/`
-- `70` dataset-backed Golos rows fetched and checksum-validated on demand
-
-Text coverage was expanded to the same scenario level: branded foods, quantity and package noise, delivery/store contamination, broad-entity shortening cases, date-only partials, and ASR-like phrasing.
-
-## Variants
-
-- `text_fast_only`: deterministic text path without cleaner.
-- `text_fast_plus_cleaner`: first fast card plus one cleaner pass over normalized text before the final benchmark outcome is scored.
-- `voice_vosk_fast_only`: public audio -> `Vosk` -> normalized transcript -> deterministic parse without cleaner.
-- `voice_vosk_fast_plus_cleaner`: the same voice path plus one cleaner pass over normalized transcript text before the final benchmark outcome is scored.
-
-## Run
-
-Download and validate all selected public assets before the run:
+Подготовить и проверить публичные материалы выбранных случаев:
 
 ```bash
 make benchmark-ingest ARGS='-dataset-setup'
 ```
 
-Portable smoke run with a local HTML audit pack:
+Небольшой переносимый прогон с локальным HTML-отчётом:
 
 ```bash
 make benchmark-ingest-smoke ARGS='-include voice -dataset-setup'
 ```
 
-Production-like run with current-head Docker `vosk-transcribe`:
+Прогон с текущим Docker-вариантом `vosk-transcribe`, близкий к рабочему окружению:
 
 ```bash
 make benchmark-ingest-prod ARGS='-dataset-setup -emit-report'
 ```
 
-Filter by case id or tag:
+`-include` выбирает семейства `text`, `voice`, `live_hard`; `-case-filter` — подстроку ID; `-tag-filter` — список тегов, где достаточно любого совпадения. Пример выбора голосовой части:
 
 ```bash
 make benchmark-ingest ARGS='-include voice -dataset-setup'
 ```
 
-`-dataset-setup` only prefetches the families and filtered cases selected for the current run. If `asset_path` is present, the runner validates the local file and checksum without downloading anything. Dataset-backed Golos cases are downloaded into the local benchmark cache and verified against the pinned SHA256 from the corpus.
+`-dataset-setup` подготавливает только выбранные семейства и отфильтрованные случаи. При наличии `asset_path` проверяется локальный файл и его сумма; остальные выбранные случаи Golos загружаются в кэш и сверяются с закреплённым SHA256.
 
-## Report
+## Отчёт и его смысл
 
-`-emit-report` writes a timestamped audit bundle under `tmp/ingest-benchmark/reports/...` unless `-report-dir` is provided.
+`-emit-report` создаёт комплект в `tmp/ingest-benchmark/reports/...` с временем запуска в имени, если не задан `-report-dir`:
 
-Each report contains:
+- `index.html` — интерактивный просмотр;
+- `results.json` — результаты каждого случая;
+- `summary.json` — агрегаты по вариантам;
+- `audit.json` — очередь ручной проверки и подозрительные группы;
+- `audit.md` — краткая сводка для содержательной проверки;
+- `artifacts/` — копии аудио при `-copy-artifacts=true`.
 
-- `index.html`: interactive audit UI
-- `results.json`: full per-case outputs
-- `summary.json`: aggregate variant metrics
-- `audit.json`: machine-readable manual audit queue and suspicious-case rollups
-- `audit.md`: audit-first markdown summary for manual benchmark review
-- `artifacts/`: copied audio files when `-copy-artifacts=true`
+Для голоса HTML показывает аудио, сырой текст Vosk, нормализованный текст, эталон расшифровки, первый и итоговый результаты, метаданные очистки. Для текста — исходный и нормализованный ввод, первый и итоговый результаты, метаданные очистки.
 
-The HTML report shows:
+Матрицы разделяют результат по целевым состояниям (`ready`, `needs_expiry`, `needs_name`, `reject`), сложности `medium` / `hard` и тегам. Отдельно видны изменение от очистки, трудные группы и счётчики `cleaner_eligible`, `cleaner_called`, `cleaner_changed_input`, `candidate_valid`, `cleaner_applied`, `cleaner_helped`, `cleaner_hurt`, `cleaner_noop`, `cleaner_same_candidate`.
 
-- voice: playable audio, raw Vosk transcript, normalized transcript, transcript reference, first deterministic outcome, final outcome after optional cleaner pass, and cleaner metadata
-- text: raw input, normalized parser input, first deterministic outcome, final outcome after optional cleaner pass, and cleaner metadata
-- scenario matrix: exact-rate per target state (`ready`, `needs_expiry`, `needs_name`, `reject`) for each variant
-- difficulty matrix: exact-rate split by `medium` / `hard`
-- tag matrix: exact-rate per family tag so regressions are visible by category instead of only by total score
-- cleaner delta matrix and hardest failing tags for faster audit
-- aggregate counters for `cleaner_eligible`, `cleaner_called`, `cleaner_changed_input`, `candidate_valid`, `cleaner_applied`, `cleaner_helped`, `cleaner_hurt`, `cleaner_noop`, and `cleaner_same_candidate`
+Поле `Exact` показывает прохождение текущей эвристики: она допускает сокращение названия и не требует буквального совпадения всех полей. Для случаев с `want_state=reject` проверяется только отсутствие ошибки исполнения; осмысленность имени эта ветка не подтверждает. Действующий продуктовый контракт допускает полезное короткое название без бренда, первый объект из нескольких и непищевой объект. При разборе результата сверяй сценарий и фактическую карточку, включая сохранность даты и осмысленного названия.
 
-Manual audit verdicts are stored in browser `localStorage` as `usable`, `partial`, or `bad` plus a free-form note.
+Текущие измерения времени голосовых вариантов имеют разные границы: вариант без очистки включает подготовку аудио и ASR, а показатели первой и итоговой карточки с очисткой начинаются от готовой расшифровки. До согласования границ эти значения не подтверждают сравнение полной задержки бота.
 
-## Audit
+Ручные оценки `usable`, `partial`, `bad` и комментарии сохраняются в `localStorage` браузера.
 
-Every full benchmark run now expects a manual audit pass.
+## Содержательная проверка
 
-The audit should include:
+Полный прогон сопровождается ручной проверкой:
 
-- all failing cases
-- all `cleaner_helped` and `cleaner_hurt` cases
-- a spot-check sample of passes in each major scenario bucket
-- suspicious cases where scorer strictness may not match product usefulness
+- всех ошибок;
+- всех `cleaner_helped` и `cleaner_hurt`;
+- выборки успешных случаев из каждой основной группы;
+- подозрительных расхождений между формальным сравнением и полезностью продукта.
 
-The goal is not only to inspect model quality, but also to inspect benchmark quality:
+Оценивай модель и сам измеритель: корректен ли эталон, уместна ли строгость сравнения, остались ли тривиальные случаи в основном результате, улучшился ли продукт за пределами узкой группы.
 
-- are there trivial cases left in the main score?
-- are there bad oracles?
-- is the scorer overly strict or too permissive?
-- did a code change actually improve the product, or just overfit a narrow bucket?
+Текстовый результат относится к парсеру и не смешивается с акустической или визуальной оценкой. Первая детерминированная карточка и карточка после очистки показываются отдельно. Сопоставляй сложность текстовых и голосовых случаев; случаи, ставшие простыми при развитии обработки, переноси в пакетные или регрессионные проверки.
 
-## Notes
-
-- `text` remains a parser benchmark. It is not mixed into acoustic or visual quality scoring.
-- `voice` still depends on Vosk transcript quality; the cleaner stage only sees normalized transcript text, not the original audio.
-- `first deterministic result` and `final card after cleaner` are now both measured explicitly, so fast-card quality and background-cleaner quality can be compared instead of collapsing everything into one score.
-- `text` and `voice` are now intentionally kept at the same complexity tier. If a case becomes trivial after the pipeline matures, it should leave the main benchmark and move into unit/regression coverage.
-- `Golos` source page: https://huggingface.co/datasets/bond005/sberdevices_golos_10h_crowd
+Источник аудио: [Golos](https://huggingface.co/datasets/bond005/sberdevices_golos_10h_crowd).

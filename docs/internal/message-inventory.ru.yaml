@@ -1,8 +1,8 @@
 messages:
   dashboard.home:
-    purpose: "Pinned dashboard home screen."
-    location: "Pinned dashboard message."
-    trigger: "Shown on /start and after most successful actions."
+    purpose: "Главный экран закреплённой панели."
+    location: "Закреплённое сообщение панели."
+    trigger: "При /start и после большинства успешных действий."
     auto_delete: false
     emojis_required: true
     max_length_hint: 700
@@ -16,27 +16,27 @@ messages:
       - dashboard:stats
       - dashboard:settings
   ingest.processing:
-    purpose: "Short confirmation that a background ingestion job was accepted."
-    location: "Transient bot message."
-    trigger: "Immediately after supported incoming user content is accepted."
+    purpose: "Короткое подтверждение принятого фонового задания разбора."
+    location: "Временное сообщение бота."
+    trigger: "После принятия содержимого для фонового разбора, когда требуется отдельное подтверждение."
     auto_delete: true
     emojis_required: true
     max_length_hint: 160
     interpolation_fields: []
     buttons: []
   ingest.unsupported:
-    purpose: "Unsupported message type feedback."
-    location: "Transient bot message."
-    trigger: "User sent an unsupported Telegram message type."
+    purpose: "Сообщение о неподдерживаемом типе ввода."
+    location: "Временное сообщение бота."
+    trigger: "Пользователь отправил неподдерживаемый тип сообщения Telegram."
     auto_delete: true
     emojis_required: true
     max_length_hint: 180
     interpolation_fields: []
     buttons: []
   draft.card:
-    purpose: "Transient product draft confirmation card."
-    location: "Separate transient draft message."
-    trigger: "Shown when a draft session is ready."
+    purpose: "Временная карточка подтверждения черновика."
+    location: "Отдельное временное сообщение черновика."
+    trigger: "Сессия черновика готова к показу."
     auto_delete: true
     emojis_required: true
     max_length_hint: 500
@@ -52,18 +52,18 @@ messages:
       - draft:edit_date
       - draft:cancel
   draft.cleaner_pending:
-    purpose: "Inline pending status while background cleaner is still processing a ready draft."
-    location: "Embedded inside the transient draft card."
-    trigger: "Shown immediately after the first draft card, until cleaner finishes."
+    purpose: "Статус ожидания фоновой очистки внутри готовой карточки."
+    location: "Внутри временной карточки черновика."
+    trigger: "С момента первой карточки до завершения очистки."
     auto_delete: true
     emojis_required: true
     max_length_hint: 80
     interpolation_fields: []
     buttons: []
   draft.confirmed:
-    purpose: "Confirmation after a draft becomes a saved product."
-    location: "Transient bot message."
-    trigger: "Draft was confirmed successfully."
+    purpose: "Подтверждение сохранения продукта из черновика."
+    location: "Временное сообщение бота."
+    trigger: "Черновик успешно подтверждён."
     auto_delete: true
     emojis_required: true
     max_length_hint: 180
@@ -72,81 +72,81 @@ messages:
       - expires_on
     buttons: []
   ingest.failed:
-    purpose: "Background pipeline failed to produce a draft."
-    location: "Transient bot message."
-    trigger: "ASR, text parsing, or other supported ingest stage failed."
+    purpose: "Фоновая обработка не создала черновик."
+    location: "Временное сообщение бота."
+    trigger: "Ошибка ASR, разбора текста или другого поддерживаемого этапа."
     auto_delete: true
     emojis_required: true
     max_length_hint: 180
     interpolation_fields: []
     buttons: []
   draft.edit_name_prompt:
-    purpose: "Prompt for editing the product name of a ready draft."
-    location: "Transient bot message."
-    trigger: "User tapped draft edit-name action."
+    purpose: "Запрос нового названия для готового черновика."
+    location: "Временное сообщение бота."
+    trigger: "Пользователь нажал изменение названия."
     auto_delete: true
     emojis_required: true
     max_length_hint: 160
     interpolation_fields: []
     buttons: []
   draft.edit_date_prompt:
-    purpose: "Prompt for editing the expiration date of a ready draft."
-    location: "Transient bot message."
-    trigger: "User tapped draft edit-date action."
+    purpose: "Запрос нового срока годности для готового черновика."
+    location: "Временное сообщение бота."
+    trigger: "Пользователь нажал изменение даты."
     auto_delete: true
     emojis_required: true
     max_length_hint: 180
     interpolation_fields: []
     buttons: []
   draft.edit_date_invalid:
-    purpose: "Feedback when the user sent text that still does not look like a date while editing draft expiry."
-    location: "Transient bot message."
-    trigger: "User sent an invalid date phrase during draft date editing."
+    purpose: "Сообщение о нераспознанной дате при редактировании срока."
+    location: "Временное сообщение бота."
+    trigger: "Пользователь прислал неподходящую фразу даты при её изменении."
     auto_delete: true
     emojis_required: true
     max_length_hint: 220
     interpolation_fields: []
     buttons: []
   draft.incomplete:
-    purpose: "Feedback when a draft cannot be confirmed yet."
-    location: "Callback answer or transient bot message."
-    trigger: "User taps confirm with missing name or date."
+    purpose: "Объяснение, почему черновик пока нельзя подтвердить."
+    location: "Ответ на callback или временное сообщение бота."
+    trigger: "Пользователь нажал подтверждение при отсутствующем названии или дате."
     auto_delete: true
     emojis_required: true
     max_length_hint: 120
     interpolation_fields: []
     buttons: []
   command.dashboard_recover_hint:
-    purpose: "Transient feedback when `/start` sees a missing active dashboard and asks the user to use `/dashboard`."
-    location: "Transient bot message."
-    trigger: "User runs `/start`, but the stored dashboard message no longer exists."
+    purpose: "Подсказка перейти к /dashboard, когда /start не находит действующую панель."
+    location: "Временное сообщение бота."
+    trigger: "Сообщение сохранённой панели удалено, пользователь вызвал /start."
     auto_delete: true
     emojis_required: true
     max_length_hint: 160
     interpolation_fields: []
     buttons: []
   callback.dashboard_stale:
-    purpose: "Transient feedback for an outdated dashboard message."
-    location: "Transient bot message."
-    trigger: "User tapped a button in an old dashboard message."
+    purpose: "Сообщение об устаревшей панели."
+    location: "Временное сообщение бота."
+    trigger: "Пользователь нажал кнопку в старом сообщении панели."
     auto_delete: true
     emojis_required: true
     max_length_hint: 160
     interpolation_fields: []
     buttons: []
   callback.draft_already_processed:
-    purpose: "Transient feedback for an already finished draft."
-    location: "Transient bot message."
-    trigger: "User tapped a button on a draft that was already completed or closed."
+    purpose: "Сообщение об уже завершённом черновике."
+    location: "Временное сообщение бота."
+    trigger: "Пользователь нажал кнопку в подтверждённом или закрытом черновике."
     auto_delete: true
     emojis_required: true
     max_length_hint: 160
     interpolation_fields: []
     buttons: []
   dashboard.list_empty:
-    purpose: "Empty-state text for dashboard product lists."
-    location: "Pinned dashboard sub-screen."
-    trigger: "User opens a list view with no matching products."
+    purpose: "Пустое состояние списка продуктов."
+    location: "Вложенный экран закреплённой панели."
+    trigger: "В открытом списке нет подходящих продуктов."
     auto_delete: false
     emojis_required: true
     max_length_hint: 200
@@ -154,27 +154,27 @@ messages:
     buttons:
       - dashboard:home
   dashboard.list.title.active:
-    purpose: "Title for active products list."
-    location: "Pinned dashboard sub-screen."
-    trigger: "User opens the active products list."
+    purpose: "Заголовок списка активных продуктов."
+    location: "Вложенный экран закреплённой панели."
+    trigger: "Пользователь открыл список активных продуктов."
     auto_delete: false
     emojis_required: false
     max_length_hint: 80
     interpolation_fields: []
     buttons: []
   dashboard.list.title.soon:
-    purpose: "Title for soon-to-expire products list."
-    location: "Pinned dashboard sub-screen."
-    trigger: "User opens the soon products list."
+    purpose: "Заголовок списка с близким сроком годности."
+    location: "Вложенный экран закреплённой панели."
+    trigger: "Пользователь открыл список близких сроков."
     auto_delete: false
     emojis_required: false
     max_length_hint: 80
     interpolation_fields: []
     buttons: []
   dashboard.list.header:
-    purpose: "Header for dashboard list screens."
-    location: "Pinned dashboard sub-screen."
-    trigger: "Rendered above dashboard list items."
+    purpose: "Шапка экрана списка продуктов."
+    location: "Вложенный экран закреплённой панели."
+    trigger: "Выводится перед элементами списка."
     auto_delete: false
     emojis_required: true
     max_length_hint: 120
@@ -182,9 +182,9 @@ messages:
       - title
     buttons: []
   dashboard.list.page_meta:
-    purpose: "Page indicator for paginated dashboard lists."
-    location: "Pinned dashboard sub-screen."
-    trigger: "Rendered under the list header when there is more than one page."
+    purpose: "Номер страницы списка."
+    location: "Вложенный экран закреплённой панели."
+    trigger: "Выводится под шапкой при наличии нескольких страниц."
     auto_delete: false
     emojis_required: false
     max_length_hint: 80
@@ -193,9 +193,9 @@ messages:
       - total_pages
     buttons: []
   dashboard.list.item:
-    purpose: "Line for a single product inside a dashboard list."
-    location: "Pinned dashboard sub-screen."
-    trigger: "Rendered once per product in dashboard list."
+    purpose: "Строка отдельного продукта в списке."
+    location: "Вложенный экран закреплённой панели."
+    trigger: "Выводится для каждого продукта списка."
     auto_delete: false
     emojis_required: false
     max_length_hint: 120
@@ -204,9 +204,9 @@ messages:
       - expires_on
     buttons: []
   dashboard.stats:
-    purpose: "Statistics screen text."
-    location: "Pinned dashboard sub-screen."
-    trigger: "User opens stats."
+    purpose: "Текст экрана статистики."
+    location: "Вложенный экран закреплённой панели."
+    trigger: "Пользователь открыл статистику."
     auto_delete: false
     emojis_required: true
     max_length_hint: 400
@@ -220,9 +220,9 @@ messages:
     buttons:
       - dashboard:home
   dashboard.settings:
-    purpose: "Settings screen text."
-    location: "Pinned dashboard sub-screen."
-    trigger: "User opens settings."
+    purpose: "Текст экрана настроек."
+    location: "Вложенный экран закреплённой панели."
+    trigger: "Пользователь открыл настройки."
     auto_delete: false
     emojis_required: true
     max_length_hint: 240
@@ -232,9 +232,9 @@ messages:
     buttons:
       - dashboard:home
   product.card:
-    purpose: "Product details card inside dashboard navigation."
-    location: "Pinned dashboard sub-screen."
-    trigger: "User opens a specific product from a list."
+    purpose: "Подробности продукта внутри навигации панели."
+    location: "Вложенный экран закреплённой панели."
+    trigger: "Пользователь открыл продукт из списка."
     auto_delete: false
     emojis_required: true
     max_length_hint: 240
@@ -248,45 +248,45 @@ messages:
       - product:set:deleted
       - dashboard:list
   draft.missing.none:
-    purpose: "Shown when draft has no missing fields."
-    location: "Transient draft card."
-    trigger: "Draft is complete."
+    purpose: "Текст для полностью заполненного черновика."
+    location: "Временная карточка черновика."
+    trigger: "Все обязательные поля заполнены."
     auto_delete: true
     emojis_required: false
     max_length_hint: 80
     interpolation_fields: []
     buttons: []
   draft.missing.name:
-    purpose: "Shown when draft misses only the product name."
-    location: "Transient draft card."
-    trigger: "Draft is missing product name."
+    purpose: "Текст при отсутствии только названия."
+    location: "Временная карточка черновика."
+    trigger: "В черновике отсутствует название."
     auto_delete: true
     emojis_required: false
     max_length_hint: 80
     interpolation_fields: []
     buttons: []
   draft.missing.date:
-    purpose: "Shown when draft misses only the expiration date."
-    location: "Transient draft card."
-    trigger: "Draft is missing expiration date."
+    purpose: "Текст при отсутствии только срока годности."
+    location: "Временная карточка черновика."
+    trigger: "В черновике отсутствует дата."
     auto_delete: true
     emojis_required: false
     max_length_hint: 80
     interpolation_fields: []
     buttons: []
   draft.missing.both:
-    purpose: "Shown when draft misses both the product name and expiration date."
-    location: "Transient draft card."
-    trigger: "Draft is missing both required fields."
+    purpose: "Текст при отсутствии названия и срока годности."
+    location: "Временная карточка черновика."
+    trigger: "В черновике отсутствуют оба обязательных поля."
     auto_delete: true
     emojis_required: false
     max_length_hint: 120
     interpolation_fields: []
     buttons: []
   digest.morning:
-    purpose: "Morning digest for active soon/expired products."
-    location: "Separate digest message."
-    trigger: "Scheduled morning digest."
+    purpose: "Утренний дайджест активных продуктов с близким или истёкшим сроком."
+    location: "Отдельное сообщение дайджеста."
+    trigger: "Наступило запланированное время утреннего дайджеста."
     auto_delete: false
     emojis_required: true
     max_length_hint: 900
@@ -294,9 +294,9 @@ messages:
       - digest_lines
     buttons: []
   digest.line.expired:
-    purpose: "Single expired product line inside digest."
-    location: "Separate digest message."
-    trigger: "Rendered once per expired product."
+    purpose: "Строка продукта с истёкшим сроком в дайджесте."
+    location: "Отдельное сообщение дайджеста."
+    trigger: "Выводится для каждого продукта с истёкшим сроком."
     auto_delete: false
     emojis_required: true
     max_length_hint: 120
@@ -305,9 +305,9 @@ messages:
       - expires_on
     buttons: []
   digest.line.soon:
-    purpose: "Single soon-expiring product line inside digest."
-    location: "Separate digest message."
-    trigger: "Rendered once per soon-expiring product."
+    purpose: "Строка продукта с близким сроком в дайджесте."
+    location: "Отдельное сообщение дайджеста."
+    trigger: "Выводится для каждого продукта с близким сроком."
     auto_delete: false
     emojis_required: true
     max_length_hint: 120

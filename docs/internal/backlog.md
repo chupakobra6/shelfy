@@ -1,26 +1,12 @@
-# Shelfy Backlog
+# Открытые задачи Shelfy
 
-## P0
+## Взаимодействие с черновиком
 
-- Finish single-item UX after the fast text path rollout.
-- Verify immediate cleanup behavior for:
-  - draft edit prompts;
-  - successful name and date edits;
-  - unsupported-message feedback;
-  - asynchronous `processing` feedback.
-- Add regression tests for the fast text path and prompt cleanup.
+- Завершить сквозную проверку сценария одного объекта: первая быстрая карточка, фоновая очистка, ручное изменение и подтверждение. Существующие проверки отдельных операций не покрывают весь этот путь.
+- Проверить понятное отображение ожидания первой карточки при медленном разборе аудио с сохранением чистого чата.
 
-## P1
+## Telegram-транспорт
 
-- Add retry/backoff for temporary Telegram API failures.
-- Add a clearer loading state for slow audio pipeline cases without polluting the chat.
+Базовые повторные попытки уже реализованы для выбранных методов. Открыт вопрос отдельного адаптера с политикой по методу: временные отказы, ограничения частоты и неопределённый результат отправки. Решение должно сохранять безопасное поведение каждого внешнего эффекта.
 
-## P2
-
-- Batch add from multiline text.
-- Batch add from one voice message with several products.
-- Keep focus on text/voice UX and avoid expanding modality scope without a strong new stack.
-
-## Research
-
-- Evaluate whether Telegram-side request routing should move into a separate adapter with per-method retry policy.
+Развитие продукта сосредоточено на тексте и голосе. Обработка одного сообщения выбирает первый объект; расширение модальностей требует самостоятельного обоснования архитектуры.

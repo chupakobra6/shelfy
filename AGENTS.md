@@ -1,56 +1,48 @@
-# AGENTS.md
+# Shelfy
 
-## Project overview
-- This repository contains the Shelfy product code and product-owned local tooling.
-- Keep changes minimal and targeted unless the task clearly requires a structural change.
-- Preserve the current architecture unless the user asks for a deeper redesign.
+Репозиторий содержит продуктовый код Shelfy и его локальные инструменты. Общие инженерные методы и Git-порядок задают глобальные инструкции; здесь — владельцы поведения и команды проекта.
 
-## Source of truth
-- Follow nearby code patterns first.
-- Treat these files as the canonical entrypoints for behavior:
-  - `cmd/telegram-api/main.go` for the main bot process
-  - `internal/bot` for Telegram UX flow, callbacks, and dashboard behavior
-  - `internal/ingest` for text/audio parsing and draft creation
-  - `internal/scheduler` for digests, cleanup, and dev control endpoints
-  - `internal/storage/postgres` for persisted behavior and query contracts
-- Treat `assets/copy/runtime.ru.yaml` as the canonical runtime copy catalog.
-- Treat `docs/internal/message-inventory.ru.yaml` as the metadata/source-of-truth companion for copy work, not as a second runtime catalog.
+## Владельцы поведения
 
-## Project constraints
-- Keep generic Telegram E2E orchestration in the sibling `telegram-bot-e2e-test-tool` repo.
-- Keep only product-owned E2E assets here:
-  - scenarios under `e2e/telegram/scenarios/`
-  - parsing corpora such as `e2e/telegram/date-cases.txt`
-  - runtime-specific diagnostics such as `cmd/e2e-triage`
-- Keep runtime copy under `assets/`, not in `docs/` or `internal/`.
-- Prefer the existing Go-based `vosk-transcribe` command path; do not reintroduce repo-owned Python helpers for ASR tooling.
-- Keep the root `README.md` as the public GitHub-facing entrypoint. Internal notes, copy specs, benchmark notes, and local backlog items belong under `docs/internal/`.
+- `cmd/telegram-api/main.go` — запуск основного процесса бота.
+- `internal/bot` — Telegram-интерфейс, callbacks, главная панель и карточки.
+- `internal/ingest` — разбор текста и аудио, создание черновиков.
+- `internal/scheduler` — дайджесты, очистка и управляющие точки тестового окружения.
+- `internal/storage/postgres` — сохранение данных и контракты запросов.
+- `assets/copy/runtime.ru.yaml` — единственный рабочий каталог русских текстов.
+- `docs/internal/message-inventory.ru.yaml` — метаданные сообщений для работы с текстами; строки для исполнения берутся из каталога в `assets/`.
 
-## Commands
-- Install/update dependencies: `make setup`
-- Build the heavy runtime layer once: `make runtime-base`
-- Rebuild the heavy runtime layer intentionally: `make runtime-base-rebuild`
-- Start local runtime: `make dev`
-- Run tests: `make test`
-- Run lint: `make lint`
-- Regenerate typed SQL code: `make generate`
-- Triage the latest E2E failure pack: `make e2e-last-failure`
-- Slice recent service logs for a scenario or trace: `make e2e-trace-logs`
+Начни с действующего контракта и его потребителей. Сохраняй полезные местные решения; структурное изменение обосновывай результатом задачи и исчезнувшим сопровождением.
 
-## Verification
-- Run the narrowest relevant validation first.
-- If Go behavior changed materially, run at least:
-  - `go test ./...`
-- If runtime startup, Docker wiring, or local commands changed, also check:
-  - `make help`
-- Before concluding that live bot behavior is "missing" or that current-head code is not working, verify the running local stack is actually fresh:
-  - check container/process age,
-  - check expected job or payload markers,
-  - and prefer log/DB evidence over chat-only impressions.
-- After cross-repo Shelfy/e2e contract changes, prefer one current-head integrated rerun of the relevant end-to-end path instead of stopping at package-only greens.
-- If Telegram UI copy, button labels/order, dashboard flows, or control API behavior changes, sync the sibling `telegram-bot-e2e-test-tool` suite/docs in the same pass and finish with one live `make run-suite` there.
+## Границы проекта
 
-## Documentation boundaries
-- Keep tracked docs in English unless the user explicitly wants another language.
-- Keep reusable setup and runtime guidance in `README.md`; keep internal development notes under `docs/internal/`.
-- Keep repo-specific agent guidance here concise and stable.
+- Общая Telegram E2E-оркестрация принадлежит соседнему `telegram-bot-e2e-test-tool`; перед изменением общего контракта прочитай его AGENTS.
+- Shelfy владеет сценариями `e2e/telegram/scenarios/`, корпусами вроде `e2e/telegram/date-cases.txt` и диагностикой своего окружения в `cmd/e2e-triage`.
+- Рабочие тексты и грамматики храни в `assets/`. У ASR используется существующая Go-команда `vosk-transcribe`.
+- Публичное описание и запуск принадлежат корневому `README.md`; правила текстов, замеров, настройки модели и открытые продуктовые задачи — `docs/internal/`.
+
+## Команды
+
+| Действие | Команда |
+| --- | --- |
+| Установить или обновить зависимости | `make setup` |
+| Один раз собрать тяжёлый слой окружения | `make runtime-base` |
+| Пересобрать его при изменении ASR-зависимостей | `make runtime-base-rebuild` |
+| Запустить локальное окружение | `make dev` |
+| Выполнить все пакетные тесты | `make test` |
+| Проверить форматирование и lint | `make lint` |
+| Перегенерировать типизированный SQL | `make generate` |
+| Разобрать последний сбой E2E | `make e2e-last-failure` |
+| Выбрать логи сценария или trace | `make e2e-trace-logs` |
+
+## Проверка
+
+Начни с затронутого поведения и нужных пакетов. Расширяй проверку по общим контрактам, интеграционному риску и оставшейся неопределённости; `go test ./...` доступен для общего прогона. При изменении запуска, Docker-связей или команд сверь `make help` с действующим способом запуска.
+
+Перед выводом, что поведение бота отсутствует или текущий код не работает, проверь свежесть запущенного окружения: возраст контейнеров и процессов, ожидаемые маркеры заданий или сообщений, связанные логи и состояние БД. Содержимое чата дополняет эти свидетельства.
+
+При изменении общих контрактов Shelfy и E2E-инструмента согласуй обе стороны и заверши проверку текущим сквозным сценарием затронутого пути. Изменения текстов, порядка кнопок, главной панели и control API сопоставляй с зависимыми сценариями и документацией инструмента; выбирай прогон по области влияния.
+
+## Документация
+
+Авторскую документацию и инструкции веди по-русски, сохраняя идентификаторы, команды и точные исходные материалы. Документы описывают действующее устройство: после внедрения замени выполненный план текущим правилом или ссылкой на реализацию, сохрани причины решений и открытые вопросы. История изменений остаётся в Git. AGENTS содержит устойчивые местные условия, подробности находятся у владельцев документов.

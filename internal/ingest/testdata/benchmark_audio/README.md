@@ -1,9 +1,9 @@
-Repo-local public benchmark audio seed pack for the ingest benchmark.
+Закреплённые публичные аудиофрагменты для бенчмарка разбора голоса.
 
-Source dataset: `bond005/sberdevices_golos_10h_crowd`
-Source page: https://huggingface.co/datasets/bond005/sberdevices_golos_10h_crowd
+Исходный набор данных: `bond005/sberdevices_golos_10h_crowd`
+Страница источника: https://huggingface.co/datasets/bond005/sberdevices_golos_10h_crowd
 
-Included pinned clips:
+Закреплённые фрагменты:
 - `voice-01.wav` -> `train:316` -> `джой можно на завтра записаться к окулисту`
 - `voice-02.wav` -> `train:377` -> `закажи на дом молоко простоквашино два с половиной литра и жирностью один процент`
 - `voice-03.wav` -> `train:923` -> `ряженка кубанская буренка четырехпроцентная литр`
@@ -35,17 +35,8 @@ Included pinned clips:
 - `voice-29.wav` -> `train:3312` -> `закажи пожалуйста моющее средство для мытья посуды фэри`
 - `voice-30.wav` -> `train:3142` -> `с доставкой продукты с доставкой на дом килограмм яблок антоновка бананы два килограмма десяток яиц`
 
-This directory is not the full voice benchmark corpus.
+Полный голосовой корпус содержит 100 публичных аудиослучаев: 30 закреплённых файлов из этого каталога и 70 строк Golos, которые загружаются в локальный кэш бенчмарка при `-dataset-setup`.
 
-The canonical `voice` benchmark now contains `100` public-audio cases:
+Локальная часть охватывает запросы с одним продуктом, количеством и доставкой, брендами и непищевыми объектами. Дополнительные случаи набора данных расширяют покрытие сценариев.
 
-- `30` repo-local pinned clips from this directory
-- `70` dataset-backed Golos rows that are fetched into the local benchmark cache during `-dataset-setup`
-
-The repo-local pack is intentionally broader than the old smoke subset: it mixes
-single-product grocery requests, quantity and delivery noise, branded products,
-and explicit reject cases so the main `voice` benchmark starts from a realistic
-seed before the dataset-backed cases extend scenario coverage further.
-
-The corpus JSON remains the canonical source of truth for per-case SHA256, expected
-outcomes, and benchmark metadata.
+Канонические SHA256, ожидаемые результаты и метаданные каждого случая находятся в JSON-корпусе.

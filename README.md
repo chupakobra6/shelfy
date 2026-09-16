@@ -1,11 +1,11 @@
 <p align="center">
-  <img src="./assets/brand/shelfy-readme-header.svg" alt="Shelfy: Telegram bot for product expiry tracking" width="100%">
+  <img src="./assets/brand/shelfy-readme-header.svg" alt="Shelfy: Telegram-бот для учёта сроков годности" width="100%">
 </p>
 
 <h1 align="center">Shelfy</h1>
 
 <p align="center">
-  Personal Telegram bot for tracking product expiration dates without turning a chat into a command log.
+  Личный Telegram-бот для учёта сроков годности с одной главной панелью и короткими временными карточками.
 </p>
 
 <p align="center">
@@ -16,34 +16,29 @@
 </p>
 
 <p align="center">
-  <a href="#why-shelfy">Why Shelfy</a> ·
-  <a href="#quick-start">Quick start</a> ·
-  <a href="#architecture">Architecture</a> ·
-  <a href="#testing">Testing</a> ·
-  <a href="#repository-map">Repository map</a>
+  <a href="#зачем-shelfy">Зачем Shelfy</a> ·
+  <a href="#быстрый-запуск">Быстрый запуск</a> ·
+  <a href="#архитектура">Архитектура</a> ·
+  <a href="#проверки">Проверки</a> ·
+  <a href="#карта-репозитория">Карта репозитория</a>
 </p>
 
-## Why Shelfy
+## Зачем Shelfy
 
-Shelfy is built for a narrow household workflow: write down a product, keep its
-expiration date visible, and get a morning reminder when something needs
-attention.
+Shelfy помогает записать продукт, видеть срок годности и получить утреннее напоминание, когда требуется действие.
 
-The bot uses a pinned Telegram dashboard as the main control surface. New
-products are added from ordinary text, voice messages, or audio files. Before a
-record is saved, Shelfy shows a transient draft card so the user can confirm or
-edit the parsed name and date.
+Главный экран — закреплённая панель Telegram. Обычный текст, голосовое сообщение и аудиофайл проходят через один сценарий: бот показывает временный черновик, пользователь подтверждает или исправляет название и дату, затем запись сохраняется.
 
-| Capability | What it gives |
+| Возможность | Польза |
 | --- | --- |
-| Pinned dashboard | One stable home screen for lists, soon-expiring products, stats, and settings. |
-| Draft-first input | Parsed data is confirmed before it becomes a product record. |
-| Text and voice ingestion | The same product draft flow works for typed text, Telegram voice, and audio files. |
-| Local speech path | `ffmpeg` and Vosk convert Russian speech to text inside the local runtime. |
-| Bounded LLM role | Ollama can clean noisy input, but deterministic code still validates the final draft. |
-| Real Telegram e2e tests | Product-owned scenarios are executed through a sibling Telegram test tool. |
+| Закреплённая панель | Постоянный вход к спискам, истекающим продуктам, статистике и настройкам. |
+| Подтверждение черновика | Пользователь проверяет извлечённые данные до сохранения. |
+| Текст и голос | Единый сценарий добавления для набранного текста, голосовых и аудиофайлов. |
+| Локальное распознавание | `ffmpeg` и Vosk преобразуют русскую речь в текст внутри локального окружения. |
+| Ограниченная роль модели | Ollama очищает шумный ввод; окончательный черновик проверяет детерминированный код. |
+| E2E в Telegram | Продуктовые сценарии исполняются соседним тестовым инструментом. |
 
-## Quick Start
+## Быстрый запуск
 
 ```bash
 cp .env.example .env
@@ -52,70 +47,63 @@ make runtime-base
 make dev
 ```
 
-For the command list:
+Список команд:
 
 ```bash
 make help
 ```
 
-The local runtime expects:
+Локальному окружению нужны:
 
-- a filled `.env` with Telegram and database settings;
-- a host Ollama server reachable from Docker at
-  `http://host.docker.internal:11434`;
-- Vosk `small-ru-0.22` under `./models/vosk-model-small-ru-0.22`;
-- the shared runtime image `shelfy-runtime-base:vosk-lib-0.3.45-small-ru-0.22`.
+- заполненный `.env` с настройками Telegram и базы данных;
+- Ollama на хосте, доступный из Docker по `http://host.docker.internal:11434`;
+- Vosk `small-ru-0.22` в `./models/vosk-model-small-ru-0.22`;
+- общий образ `shelfy-runtime-base:vosk-lib-0.3.45-small-ru-0.22`.
 
-`make dev` starts the Docker Compose stack. Use
-`make runtime-base-rebuild` only when ASR/runtime dependencies change.
+`make dev` запускает Docker Compose. `make runtime-base-rebuild` пересобирает тяжёлый слой при изменении ASR-зависимостей или окружения.
 
-## Architecture
+## Архитектура
 
-Shelfy runs as a small set of Go processes over PostgreSQL:
+Shelfy состоит из Go-процессов и PostgreSQL:
 
-| Process | Responsibility |
+| Процесс | Ответственность |
 | --- | --- |
-| `migrate` | Applies SQL migrations before long-running services start. |
-| `telegram-api` | Receives Telegram updates, handles `/start`, dashboard callbacks, and enqueueing. |
-| `pipeline-worker` | Processes text/audio ingestion jobs, creates draft sessions, and applies cleaner updates. |
-| `scheduler-worker` | Sends morning digests, performs cleanup, and exposes non-production test controls. |
-| `postgres` | Stores users, products, drafts, jobs, digest messages, ingest events, and virtual time. |
+| `migrate` | Применяет SQL-миграции до запуска долгоживущих сервисов. |
+| `telegram-api` | Принимает обновления Telegram, обрабатывает `/start`, callbacks панели и ставит задания в очередь. |
+| `pipeline-worker` | Обрабатывает текст и аудио, создаёт сессии черновиков, применяет результат очистки. |
+| `scheduler-worker` | Отправляет утренние дайджесты, выполняет очистку и предоставляет управляющие точки тестового окружения. |
+| `postgres` | Хранит пользователей, продукты, черновики, задания, сообщения дайджестов, события разбора и виртуальное время. |
 
-The application keeps time-based behavior testable through `app_clock` and
-non-production control endpoints. Business logic still runs through the same
-storage, scheduler, and Telegram paths used by the bot.
+`app_clock` и управляющие точки тестового окружения позволяют проверять зависимое от времени поведение. Бизнес-логика использует те же хранилище, планировщик и Telegram-пути, что и бот.
 
-## Testing
+## Проверки
 
-Run package tests:
+Все пакетные тесты:
 
 ```bash
 make test
 ```
 
-Run formatting/lint check:
+Форматирование и lint:
 
 ```bash
 make lint
 ```
 
-Regenerate typed SQL code after schema or query changes:
+После изменения схемы или запросов перегенерируй типизированный SQL:
 
 ```bash
 make generate
 ```
 
-Shelfy keeps only product-owned Telegram e2e assets in this repository:
+Продуктовые E2E-материалы находятся здесь:
 
-- [`e2e/telegram/scenarios`](./e2e/telegram/scenarios) contains interaction
-  scenarios;
-- [`e2e/telegram/date-cases.txt`](./e2e/telegram/date-cases.txt) contains a
-  reusable product/date phrase matrix.
+- [e2e/telegram/scenarios](e2e/telegram/scenarios) — сценарии взаимодействия;
+- [e2e/telegram/date-cases.txt](e2e/telegram/date-cases.txt) — матрица фраз о продуктах и датах.
 
-Execution, fixtures, transcripts, and generic orchestration live in the sibling
-`telegram-bot-e2e-test-tool` repository.
+Исполнение, фикстуры, протоколы прогонов и общая оркестрация принадлежат соседнему `telegram-bot-e2e-test-tool`.
 
-Typical run:
+Пример запуска:
 
 ```bash
 make -C ../telegram-bot-e2e-test-tool run-scenario \
@@ -123,7 +111,7 @@ make -C ../telegram-bot-e2e-test-tool run-scenario \
   SCENARIO="$PWD/e2e/telegram/scenarios/00-home-ready.jsonl $PWD/e2e/telegram/scenarios/03-text-fast-path-complete.jsonl"
 ```
 
-Date matrix run:
+Проверка матрицы дат:
 
 ```bash
 make -C ../telegram-bot-e2e-test-tool run-text-matrix \
@@ -131,7 +119,7 @@ make -C ../telegram-bot-e2e-test-tool run-text-matrix \
   CASES="$PWD/e2e/telegram/date-cases.txt"
 ```
 
-Useful local triage:
+Локальная диагностика:
 
 ```bash
 make e2e-last-failure
@@ -139,45 +127,40 @@ make e2e-trace-logs TRACE_ID=74ca98dc944f13f4
 make e2e-trace-logs SCENARIO_LABEL=02-dashboard-navigation-and-settings
 ```
 
-## Ingest Benchmark
+## Оценка разбора текста и голоса
 
-Shelfy includes a product-specific text and voice ingestion benchmark:
+Для продуктового бенчмарка:
 
 ```bash
 make benchmark-ingest-smoke ARGS='-include voice -dataset-setup'
 make benchmark-ingest-prod ARGS='-dataset-setup -emit-report'
 ```
 
-The benchmark corpus lives next to the package under
-`internal/ingest/testdata/`. That location follows the Go `testdata`
-convention and keeps parser fixtures close to the code that owns them.
+Корпус находится рядом с пакетом в `internal/ingest/testdata/`, согласно соглашению Go. Подробности запуска, метрик и проверки результата — в [руководстве бенчмарка](docs/internal/ingest-benchmark.md).
 
-## Repository Map
+## Карта репозитория
 
-| Path | Purpose |
+| Путь | Назначение |
 | --- | --- |
-| `cmd/telegram-api` | Main Telegram bot process. |
-| `cmd/pipeline-worker` | Background text/audio ingestion process. |
-| `cmd/scheduler-worker` | Digest and cleanup scheduler. |
-| `cmd/migrate` | Database migration entrypoint. |
-| `cmd/vosk-transcribe` | Small platform-specific ASR helper binary. |
-| `cmd/ingest-benchmark` | Benchmark CLI split into runtime, evaluation, and report files. |
-| `cmd/e2e-triage` | Compact local triage helpers for failed e2e runs. |
-| `internal/bot` | Telegram UX flow, callbacks, dashboard, and drafts. |
-| `internal/ingest` | Text/audio parsing, cleaner pipeline, ASR integration, and benchmark fixtures. |
-| `internal/scheduler` | Timed digests, cleanup, and non-production control API. |
-| `internal/storage/postgres` | Queries, generated `sqlc` code, and persistence adapters. |
-| `assets/copy` | Runtime Russian copy catalog. |
-| `assets/asr` | ASR grammar assets. |
-| `assets/brand` | GitHub/README visual assets. |
-| `e2e/telegram` | Product-owned e2e scenarios and input matrices. |
-| `docs/internal` | Maintainer notes for copy work, benchmarks, cleaner tuning, and backlog. |
+| `cmd/telegram-api` | Основной процесс Telegram-бота. |
+| `cmd/pipeline-worker` | Фоновая обработка текста и аудио. |
+| `cmd/scheduler-worker` | Дайджесты и очистка. |
+| `cmd/migrate` | Запуск миграций БД. |
+| `cmd/vosk-transcribe` | Небольшая платформенная ASR-команда. |
+| `cmd/ingest-benchmark` | Бенчмарк: окружение, оценка и отчёт разделены по файлам. |
+| `cmd/e2e-triage` | Компактная диагностика сбоев E2E. |
+| `internal/bot` | Telegram-интерфейс, callbacks, панель и черновики. |
+| `internal/ingest` | Разбор текста и аудио, очистка, ASR и корпус бенчмарка. |
+| `internal/scheduler` | Дайджесты, очистка и control API тестового окружения. |
+| `internal/storage/postgres` | Запросы, сгенерированный `sqlc` и адаптеры хранения. |
+| `assets/copy` | Рабочий каталог русских текстов. |
+| `assets/asr` | Грамматики ASR. |
+| `assets/brand` | Оформление GitHub и README. |
+| `e2e/telegram` | Продуктовые сценарии и матрицы ввода. |
+| `docs/internal` | Правила текстов, бенчмарка, настройки очистки и открытые задачи. |
 
-## Notes For Maintainers
+## Сопровождение
 
-- Runtime user-facing copy lives in
-  [`assets/copy/runtime.ru.yaml`](./assets/copy/runtime.ru.yaml).
-- Copy metadata lives in
-  [`docs/internal/message-inventory.ru.yaml`](./docs/internal/message-inventory.ru.yaml);
-  it is not a second runtime catalog.
-- Local artifacts are written under `tmp/` and are intentionally ignored.
+- Рабочие тексты: [assets/copy/runtime.ru.yaml](assets/copy/runtime.ru.yaml).
+- Метаданные текстов: [docs/internal/message-inventory.ru.yaml](docs/internal/message-inventory.ru.yaml). Это отдельная ответственность от рабочего каталога строк.
+- Локальные артефакты создаются в `tmp/` и исключены из Git.

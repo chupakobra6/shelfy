@@ -1,72 +1,44 @@
-# Voice Cleaner Tuning
+# Настройка очистки текста после распознавания
 
-This repo now uses a cleaner-only LLM path:
+Быстрый детерминированный разбор создаёт первый черновик. Фоновая модель получает нормализованный текст; локальный код заново строит кандидата и применяет его, когда сравнение показывает улучшение. Модель не получает исходное аудио.
 
-- fast parser creates the first draft
-- `cleaner` receives normalized text only
-- local deterministic code rebuilds the candidate draft
-- the draft is updated only if the local diff says the cleaned candidate is strictly better
+Для улучшения небольшой Gemma на реальной русской речи используй размеченные случаи ошибок: одних изменений промпта может быть недостаточно. Сбор и дообучение — отдельная задача улучшения качества, а не часть обычного запуска бота.
 
-If we want a small Gemma model to help more on real Russian voice input, prompt tuning alone is not enough. The next useful step is a small supervised dataset of real failures.
+## Какие примеры собирать
 
-## What To Collect
+Собери 20–50 реальных голосовых случаев, которые сейчас разбираются плохо или содержат шум. Полезные группы:
 
-Collect `20-50` real voice cases that currently fail or look noisy in the bot.
+- вводные слова: `по фарш послезавтра`, `так у меня один банан до завтра`;
+- слова в конце: `хлеб через неделю пожалуйста`, `йогурт завтра на дом`;
+- количество и упаковка: `ложкарев полкилограмма пельмени`;
+- бренд и лишняя просьба: `липтон зеленый чай закажи пожалуйста`;
+- шум вокруг даты: `молоко тут двадцать девятого`, `фарш до второго число`;
+- намерение пользователя: `так мне нужно записать молоко до двадцать шестого`.
 
-Prioritize these buckets:
+Выбирай сложные случаи; одно чистое слово с очевидной датой уже относится к базовым проверкам парсера.
 
-- leading filler: `по фарш послезавтра`, `так у меня один банан до завтра`
-- trailing filler: `хлеб через неделю пожалуйста`, `йогурт завтра на дом`
-- quantity noise: `ложкарев полкилограмма пельмени`
-- brand cleanup: `липтон зеленый чай закажи пожалуйста`
-- date noise: `молоко тут двадцать девятого`, `фарш до второго число`
-- intent clutter: `так мне нужно записать молоко до двадцать шестого`
+## Разметка
 
-Avoid trivial cases like one clean word with one clean date.
+Для каждого случая запиши:
 
-## How To Label
+- `raw_input` — сказанная фраза или результат Vosk;
+- `normalized_input` — текущий нормализованный текст из бота;
+- `cleaned_input` — желаемый результат очистки;
+- `want_state` — ожидаемое состояние черновика;
+- `want_name`;
+- `want_raw_deadline_phrase`;
+- `note` — причина выбора и существенные условия.
 
-For each case, write:
+В `cleaned_input` оставляй первый названный объект и настоящую фразу даты, если она есть. Убирай слова-паразиты, обращения к ассистенту, глаголы просьбы, количество, упаковку, магазин и доставку. Русский текст сохраняй русским. Короткое полезное название может обходиться без бренда; непищевой объект допустим. Название или дату, которых нет во входе, не добавляй. Пользователь подтверждает итоговый черновик.
 
-- `raw_input`: what the user said or what Vosk produced
-- `normalized_input`: current normalized transcript/text from the bot
-- `cleaned_input`: the ideal cleaner output
-- `want_state`: `ready`, `needs_expiry`, `needs_name`, or `reject`
-- `want_name`
-- `want_raw_deadline_phrase`
-- `note`
+## Формат и работа с набором
 
-Rules for `cleaned_input`:
-
-- keep only one grocery item
-- keep only a real date phrase if one exists
-- remove filler, wake words, request verbs, quantity/package chatter, store/delivery chatter
-- do not invent brands or dates
-- keep Russian wording in Russian
-
-## File Format
-
-Use JSONL and append one JSON object per line.
-
-Template:
+JSONL содержит по одному объекту на строку:
 
 ```json
 {"id":"voice-tune-001","source_kind":"voice","raw_input":"по фарш послезавтра","normalized_input":"по фарш послезавтра","cleaned_input":"фарш послезавтра","want_state":"ready","want_name":"фарш","want_raw_deadline_phrase":"послезавтра","note":"leading filler"}
 ```
 
-Seed file:
+Примеры находятся в [review_cleaner_seed.jsonl](../../internal/ingest/testdata/review_tuning/review_cleaner_seed.jsonl). Собранные локальные случаи добавляй в `internal/ingest/testdata/review_tuning/review_cleaner_local.jsonl`.
 
-- [`review_cleaner_seed.jsonl`](../../internal/ingest/testdata/review_tuning/review_cleaner_seed.jsonl)
-
-## What To Send Back
-
-Once you collect the cases, put them into:
-
-- `/Users/igor/projects/shelfy/internal/ingest/testdata/review_tuning/review_cleaner_local.jsonl`
-
-Then the next pass is:
-
-1. convert the JSONL into cleaner training pairs
-2. run prompt eval on the same set first
-3. if prompt-only is still weak, fine-tune Gemma on those cleaner pairs
-4. rerun `live_hard` plus live dogfood cases
+Из размеченного JSONL подготовь пары для очистки и сначала оцени промпт на этом наборе. Если качества недостаточно, используй пары для дообучения Gemma. Результат проверь на локальной группе бенчмарка `-include live_hard` и реальных пользовательских примерах в боте. `live_hard` выбирает сложные случаи корпуса; сам по себе этот запуск не обращается в Telegram.
