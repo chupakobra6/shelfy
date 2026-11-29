@@ -74,7 +74,7 @@ test:
 	go test ./...
 
 fmt-check:
-	@out="$$(gofmt -l ./cmd ./internal)"; \
+	@out="$$(gofmt -l ./cmd ./internal)" || exit $$?; \
 	if [ -n "$$out" ]; then \
 		echo "gofmt drift detected:"; \
 		echo "$$out"; \
