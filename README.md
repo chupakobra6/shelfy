@@ -42,9 +42,6 @@ Shelfy помогает записать продукт, видеть срок �
 
 ```bash
 cp .env.example .env
-make setup
-make runtime-base
-make dev
 ```
 
 Список команд:
@@ -57,10 +54,16 @@ make help
 
 - заполненный `.env` с настройками Telegram и базы данных;
 - Ollama на хосте, доступный из Docker по `http://host.docker.internal:11434`;
-- Vosk `small-ru-0.22` в `./models/vosk-model-small-ru-0.22`;
-- общий образ `shelfy-runtime-base:vosk-lib-0.3.45-small-ru-0.22`.
+- Vosk `small-ru-0.22` в `./models/vosk-model-small-ru-0.22`.
 
-`make dev` запускает Docker Compose. `make runtime-base-rebuild` пересобирает тяжёлый слой при изменении ASR-зависимостей или окружения.
+После подготовки окружения запусти:
+
+```bash
+make setup
+make dev
+```
+
+`make dev` запускает Docker Compose и собирает общий образ `shelfy-runtime-base:vosk-lib-0.3.45-small-ru-0.22`, если его ещё нет. Чтобы отдельно подготовить этот образ, запусти `make runtime-base`. При изменении ASR-зависимостей или окружения используй `make runtime-base-rebuild`.
 
 ## Архитектура
 
