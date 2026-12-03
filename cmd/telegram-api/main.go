@@ -86,6 +86,13 @@ func run() error {
 			)
 		}
 		for _, update := range updates {
+			if update.UpdateID < offset {
+				runtime.Logger.DebugContext(ctx, "telegram.stale_update_ignored",
+					"update_id", update.UpdateID,
+					"offset", offset,
+				)
+				continue
+			}
 			offset = update.UpdateID + 1
 			update := update
 			updateCtx := observability.EnsureTraceID(ctx)
