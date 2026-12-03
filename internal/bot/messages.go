@@ -2,6 +2,7 @@ package bot
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"time"
 
@@ -97,7 +98,7 @@ func (s *Service) HandleMessage(ctx context.Context, msg telegram.Message) error
 	payload.FeedbackMessageID = feedback.MessageID
 	jobType := jobTypeForMessage(kind)
 	fallbackCleanupAt := 2 * time.Minute
-	if err := s.enqueueJobNow(ctx, traceID, jobType, payload, nil); err != nil {
+	if err := s.enqueueIngestJob(ctx, jobType, payload); err != nil {
 		return err
 	}
 	s.logger.InfoContext(ctx, "message_accepted_async", observability.LogAttrs(ctx,
@@ -107,6 +108,37 @@ func (s *Service) HandleMessage(ctx context.Context, msg telegram.Message) error
 		"feedback_message_id", feedback.MessageID,
 	)...)
 	return s.scheduleDeleteMessages(ctx, traceID, msg.Chat.ID, fallbackCleanupAt, feedback.MessageID)
+}
+
+func (s *Service) enqueueIngestJob(ctx context.Context, jobType string, payload jobs.IngestPayload) error {
+	var idempotencyKey *string
+	if payload.MessageID > 0 {
+		key := fmt.Sprintf("telegram-ingest:%d:%d", payload.ChatID, payload.MessageID)
+		idempotencyKey = &key
+	}
+	for delay := time.Second; ; delay = min(delay*2, 30*time.Second) {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		err := s.enqueueJobNow(ctx, payload.TraceID, jobType, payload, idempotencyKey)
+		if err == nil {
+			return nil
+		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		s.logger.WarnContext(ctx, "message_ingest_enqueue_retrying", observability.LogAttrs(ctx,
+			"message_id", payload.MessageID,
+			"job_type", jobType,
+			"retry_delay", delay,
+			"error", err,
+		)...)
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(delay):
+		}
+	}
 }
 
 func (s *Service) tryHandleTextFast(ctx context.Context, payload jobs.IngestPayload) (bool, error) {

@@ -60,79 +60,110 @@ func run() error {
 		}
 	}()
 
+	prepare := func(update telegram.Update) context.Context {
+		updateCtx := observability.EnsureTraceID(ctx)
+		updateCtx = observability.WithUpdateID(updateCtx, update.UpdateID)
+		if update.Message != nil && update.Message.From != nil {
+			updateCtx = observability.WithUserID(updateCtx, update.Message.From.ID)
+		}
+		if update.CallbackQuery != nil {
+			updateCtx = observability.WithUserID(updateCtx, update.CallbackQuery.From.ID)
+		}
+		tg.LogIncomingUpdate(updateCtx, update)
+		if update.CallbackQuery != nil {
+			if err := tg.AnswerCallbackQuery(updateCtx, telegram.AnswerCallbackQueryRequest{
+				CallbackQueryID: update.CallbackQuery.ID,
+			}); err != nil {
+				runtime.Logger.WarnContext(updateCtx, "answer_callback_failed", "update_id", update.UpdateID, "error", err)
+			}
+		}
+		return updateCtx
+	}
+	handle := func(jobCtx context.Context, update telegram.Update) {
+		handleUpdate(jobCtx, runtime.Logger, service, update)
+	}
+	pollUpdates(ctx, runtime.Logger, runtime.Config.PollTimeoutSeconds, tg.PollUpdates, func(offset int64, updates []telegram.Update) (int64, error) {
+		return dispatchNewUpdates(ctx, runtime.Logger, offset, updates, updateDispatcher, prepare, handle)
+	})
+	return nil
+}
+
+func pollUpdates(ctx context.Context, logger *slog.Logger, timeout int,
+	poll func(context.Context, int64, int) ([]telegram.Update, error),
+	dispatch func(int64, []telegram.Update) (int64, error),
+) {
 	var offset int64
 	var pollErrorStreak int
 	for {
-		updates, err := tg.PollUpdates(ctx, offset, runtime.Config.PollTimeoutSeconds)
+		updates, err := poll(ctx, offset, timeout)
 		if err != nil {
 			if errors.Is(err, context.Canceled) {
-				return nil
+				return
 			}
 			pollErrorStreak++
-			logPollError(runtime.Logger, ctx, err, pollErrorStreak)
+			logPollError(logger, ctx, err, pollErrorStreak)
 			select {
 			case <-time.After(pollRetryDelay(pollErrorStreak)):
 			case <-ctx.Done():
-				return nil
+				return
 			}
 			continue
 		}
 		pollErrorStreak = 0
 		if len(updates) > 0 {
-			runtime.Logger.InfoContext(ctx, "telegram.poll_batch_received",
+			logger.InfoContext(ctx, "telegram.poll_batch_received",
 				"update_count", len(updates),
 				"first_update_id", updates[0].UpdateID,
 				"last_update_id", updates[len(updates)-1].UpdateID,
 			)
 		}
-		offset, err = dispatchNewUpdates(ctx, runtime.Logger, offset, updates, func(update telegram.Update) error {
-			updateCtx := observability.EnsureTraceID(ctx)
-			updateCtx = observability.WithUpdateID(updateCtx, update.UpdateID)
-			if update.Message != nil && update.Message.From != nil {
-				updateCtx = observability.WithUserID(updateCtx, update.Message.From.ID)
-			}
-			if update.CallbackQuery != nil {
-				updateCtx = observability.WithUserID(updateCtx, update.CallbackQuery.From.ID)
-			}
-			tg.LogIncomingUpdate(updateCtx, update)
-			if update.CallbackQuery != nil {
-				if err := tg.AnswerCallbackQuery(updateCtx, telegram.AnswerCallbackQueryRequest{
-					CallbackQueryID: update.CallbackQuery.ID,
-				}); err != nil {
-					runtime.Logger.WarnContext(updateCtx, "answer_callback_failed", "update_id", update.UpdateID, "error", err)
-				}
-			}
-			if err := updateDispatcher.Submit(updateCtx, updateMailboxKey(update), func(jobCtx context.Context) {
-				handleUpdate(jobCtx, runtime.Logger, service, update)
-			}); err != nil {
-				if errors.Is(err, dispatcher.ErrDispatcherClosed) || errors.Is(err, context.Canceled) {
-					return err
-				}
-				runtime.Logger.ErrorContext(updateCtx, "dispatch_update_failed", "update_id", update.UpdateID, "error", err)
-			}
-			return nil
-		})
+		offset, err = dispatch(offset, updates)
 		if err != nil {
-			return nil
+			return
 		}
 	}
 }
 
-func dispatchNewUpdates(ctx context.Context, logger *slog.Logger, offset int64, updates []telegram.Update, dispatch func(telegram.Update) error) (int64, error) {
+func dispatchNewUpdates(ctx context.Context, logger *slog.Logger, offset int64, updates []telegram.Update, mailboxes *dispatcher.Dispatcher,
+	prepare func(telegram.Update) context.Context, handle func(context.Context, telegram.Update),
+) (int64, error) {
+	completed := make(chan struct{}, len(updates))
+	nextOffset := offset
+	pending := 0
 	for _, update := range updates {
-		if update.UpdateID < offset {
+		if update.UpdateID < nextOffset {
 			logger.DebugContext(ctx, "telegram.stale_update_ignored",
 				"update_id", update.UpdateID,
-				"offset", offset,
+				"offset", nextOffset,
 			)
 			continue
 		}
-		offset = update.UpdateID + 1
-		if err := dispatch(update); err != nil {
+		if err := ctx.Err(); err != nil {
 			return offset, err
 		}
+		if err := mailboxes.Submit(prepare(update), updateMailboxKey(update), func(jobCtx context.Context) {
+			defer func() { completed <- struct{}{} }()
+			if jobCtx.Err() == nil {
+				handle(jobCtx, update)
+			}
+		}); err != nil {
+			return offset, err
+		}
+		nextOffset = update.UpdateID + 1
+		pending++
 	}
-	return offset, nil
+	// Telegram confirms all lower IDs on the next poll. A mailbox submission alone is in memory.
+	for range pending {
+		select {
+		case <-ctx.Done():
+			return offset, ctx.Err()
+		case <-completed:
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return offset, err
+	}
+	return nextOffset, nil
 }
 
 func handleUpdate(ctx context.Context, logger *slog.Logger, service *bot.Service, update telegram.Update) {

@@ -1,10 +1,13 @@
 package main
 
 import (
+	"context"
 	"log/slog"
 	"slices"
 	"testing"
+	"time"
 
+	"github.com/igor/shelfy/internal/dispatcher"
 	"github.com/igor/shelfy/internal/telegram"
 )
 
@@ -12,10 +15,13 @@ func TestDispatchNewUpdatesSkipsReplay(t *testing.T) {
 	var dispatched []int64
 	var offset int64
 	var err error
-	dispatch := func(update telegram.Update) error {
+	mailboxes := dispatcher.New(32, time.Minute)
+	defer mailboxes.Shutdown(t.Context())
+	prepare := func(update telegram.Update) context.Context {
 		dispatched = append(dispatched, update.UpdateID)
-		return nil
+		return t.Context()
 	}
+	handle := func(context.Context, telegram.Update) {}
 	batches := []struct {
 		updates    []telegram.Update
 		wantOffset int64
@@ -25,7 +31,7 @@ func TestDispatchNewUpdatesSkipsReplay(t *testing.T) {
 		{updates: []telegram.Update{{UpdateID: 5}, {UpdateID: 5}, {UpdateID: 6}}, wantOffset: 7},
 	}
 	for _, batch := range batches {
-		offset, err = dispatchNewUpdates(t.Context(), slog.Default(), offset, batch.updates, dispatch)
+		offset, err = dispatchNewUpdates(t.Context(), slog.Default(), offset, batch.updates, mailboxes, prepare, handle)
 		if err != nil || offset != batch.wantOffset {
 			t.Fatalf("dispatchNewUpdates(%v) offset=%d, err=%v, want offset=%d",
 				batch.updates, offset, err, batch.wantOffset)
