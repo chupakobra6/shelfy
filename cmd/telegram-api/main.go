@@ -85,16 +85,7 @@ func run() error {
 				"last_update_id", updates[len(updates)-1].UpdateID,
 			)
 		}
-		for _, update := range updates {
-			if update.UpdateID < offset {
-				runtime.Logger.DebugContext(ctx, "telegram.stale_update_ignored",
-					"update_id", update.UpdateID,
-					"offset", offset,
-				)
-				continue
-			}
-			offset = update.UpdateID + 1
-			update := update
+		offset, err = dispatchNewUpdates(ctx, runtime.Logger, offset, updates, func(update telegram.Update) error {
 			updateCtx := observability.EnsureTraceID(ctx)
 			updateCtx = observability.WithUpdateID(updateCtx, update.UpdateID)
 			if update.Message != nil && update.Message.From != nil {
@@ -115,12 +106,33 @@ func run() error {
 				handleUpdate(jobCtx, runtime.Logger, service, update)
 			}); err != nil {
 				if errors.Is(err, dispatcher.ErrDispatcherClosed) || errors.Is(err, context.Canceled) {
-					return nil
+					return err
 				}
 				runtime.Logger.ErrorContext(updateCtx, "dispatch_update_failed", "update_id", update.UpdateID, "error", err)
 			}
+			return nil
+		})
+		if err != nil {
+			return nil
 		}
 	}
+}
+
+func dispatchNewUpdates(ctx context.Context, logger *slog.Logger, offset int64, updates []telegram.Update, dispatch func(telegram.Update) error) (int64, error) {
+	for _, update := range updates {
+		if update.UpdateID < offset {
+			logger.DebugContext(ctx, "telegram.stale_update_ignored",
+				"update_id", update.UpdateID,
+				"offset", offset,
+			)
+			continue
+		}
+		offset = update.UpdateID + 1
+		if err := dispatch(update); err != nil {
+			return offset, err
+		}
+	}
+	return offset, nil
 }
 
 func handleUpdate(ctx context.Context, logger *slog.Logger, service *bot.Service, update telegram.Update) {

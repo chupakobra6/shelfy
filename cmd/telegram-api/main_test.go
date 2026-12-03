@@ -1,10 +1,40 @@
 package main
 
 import (
+	"log/slog"
+	"slices"
 	"testing"
 
 	"github.com/igor/shelfy/internal/telegram"
 )
+
+func TestDispatchNewUpdatesSkipsReplay(t *testing.T) {
+	var dispatched []int64
+	var offset int64
+	var err error
+	dispatch := func(update telegram.Update) error {
+		dispatched = append(dispatched, update.UpdateID)
+		return nil
+	}
+	batches := []struct {
+		updates    []telegram.Update
+		wantOffset int64
+	}{
+		{updates: []telegram.Update{{UpdateID: 3}}, wantOffset: 4},
+		{updates: []telegram.Update{{UpdateID: 3}, {UpdateID: 1}}, wantOffset: 4},
+		{updates: []telegram.Update{{UpdateID: 5}, {UpdateID: 5}, {UpdateID: 6}}, wantOffset: 7},
+	}
+	for _, batch := range batches {
+		offset, err = dispatchNewUpdates(t.Context(), slog.Default(), offset, batch.updates, dispatch)
+		if err != nil || offset != batch.wantOffset {
+			t.Fatalf("dispatchNewUpdates(%v) offset=%d, err=%v, want offset=%d",
+				batch.updates, offset, err, batch.wantOffset)
+		}
+	}
+	if !slices.Equal(dispatched, []int64{3, 5, 6}) {
+		t.Fatalf("dispatched IDs = %v, want [3 5 6]", dispatched)
+	}
+}
 
 func TestIsTelegramCommand(t *testing.T) {
 	tests := []struct {
