@@ -33,7 +33,6 @@ type Config struct {
 func Load() (Config, error) {
 	cfg := Config{
 		BotToken:           os.Getenv("SHELFY_BOT_TOKEN"),
-		DatabaseURL:        os.Getenv("SHELFY_DATABASE_URL"),
 		LogLevel:           defaultString(os.Getenv("SHELFY_LOG_LEVEL"), "INFO"),
 		Env:                defaultString(os.Getenv("SHELFY_ENV"), "development"),
 		CopyRuntimePath:    defaultString(os.Getenv("SHELFY_COPY_RUNTIME_PATH"), "assets/copy/runtime.ru.yaml"),
@@ -56,10 +55,20 @@ func Load() (Config, error) {
 	if cfg.BotToken == "" {
 		return Config{}, fmt.Errorf("SHELFY_BOT_TOKEN is required")
 	}
-	if cfg.DatabaseURL == "" {
-		return Config{}, fmt.Errorf("SHELFY_DATABASE_URL is required")
+	databaseURL, err := DatabaseURL()
+	if err != nil {
+		return Config{}, err
 	}
+	cfg.DatabaseURL = databaseURL
 	return cfg, nil
+}
+
+func DatabaseURL() (string, error) {
+	value := os.Getenv("SHELFY_DATABASE_URL")
+	if value == "" {
+		return "", fmt.Errorf("SHELFY_DATABASE_URL is required")
+	}
+	return value, nil
 }
 
 func (c Config) IsProduction() bool {

@@ -25,13 +25,13 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	cfg, err := config.Load()
+	databaseURL, err := config.DatabaseURL()
 	if err != nil {
 		return err
 	}
-	logger := logging.New(cfg.LogLevel)
+	logger := logging.New(os.Getenv("SHELFY_LOG_LEVEL"))
 
-	db, err := sql.Open("pgx", cfg.DatabaseURL)
+	db, err := sql.Open("pgx", databaseURL)
 	if err != nil {
 		return err
 	}

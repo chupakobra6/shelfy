@@ -65,6 +65,10 @@ make dev
 
 `make dev` запускает Docker Compose и собирает общий образ `shelfy-runtime-base:vosk-lib-0.3.45-small-ru-0.22`, если его ещё нет. Чтобы отдельно подготовить этот образ, запусти `make runtime-base`. При изменении ASR-зависимостей или окружения используй `make runtime-base-rebuild`.
 
+Если нужен другой тег базового образа, задай `SHELFY_RUNTIME_BASE_IMAGE` в `.env` или окружении. Compose и команды Make используют одно значение для сборки базы, приложения и production-подобного бенчмарка.
+
+Для отдельного `make migrate` укажи `SHELFY_DATABASE_URL` в окружении. Токен бота нужен при запуске бота и его обработчиков.
+
 ## Архитектура
 
 Shelfy состоит из Go-процессов и PostgreSQL:
@@ -111,7 +115,7 @@ make generate
 ```bash
 make -C ../telegram-bot-e2e-test-tool run-scenario \
   CHAT=@your_bot_username \
-  SCENARIO="$PWD/e2e/telegram/scenarios/00-home-ready.jsonl $PWD/e2e/telegram/scenarios/03-text-fast-path-complete.jsonl"
+  SCENARIO="$PWD/e2e/telegram/scenarios/00-home-ready.jsonl examples/suite/03-text-fast-path-complete.jsonl"
 ```
 
 Проверка матрицы дат:

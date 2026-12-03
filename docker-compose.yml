@@ -1,4 +1,13 @@
+x-runtime-base-image: &runtime-base-image ${SHELFY_RUNTIME_BASE_IMAGE:-shelfy-runtime-base:vosk-lib-0.3.45-small-ru-0.22}
+
 services:
+  runtime-base:
+    image: *runtime-base-image
+    build:
+      context: .
+      dockerfile: Dockerfile.base
+    profiles: [runtime-build]
+
   postgres:
     image: postgres:17
     environment:
@@ -20,7 +29,7 @@ services:
       context: .
       dockerfile: Dockerfile
       args:
-        SHELFY_RUNTIME_BASE_IMAGE: ${SHELFY_RUNTIME_BASE_IMAGE:-shelfy-runtime-base:vosk-lib-0.3.45-small-ru-0.22}
+        SHELFY_RUNTIME_BASE_IMAGE: *runtime-base-image
     env_file:
       - ${SHELFY_ENV_FILE:-.env}
     depends_on:
@@ -34,7 +43,7 @@ services:
       context: .
       dockerfile: Dockerfile
       args:
-        SHELFY_RUNTIME_BASE_IMAGE: ${SHELFY_RUNTIME_BASE_IMAGE:-shelfy-runtime-base:vosk-lib-0.3.45-small-ru-0.22}
+        SHELFY_RUNTIME_BASE_IMAGE: *runtime-base-image
     env_file:
       - ${SHELFY_ENV_FILE:-.env}
     depends_on:
@@ -54,7 +63,7 @@ services:
       context: .
       dockerfile: Dockerfile
       args:
-        SHELFY_RUNTIME_BASE_IMAGE: ${SHELFY_RUNTIME_BASE_IMAGE:-shelfy-runtime-base:vosk-lib-0.3.45-small-ru-0.22}
+        SHELFY_RUNTIME_BASE_IMAGE: *runtime-base-image
     env_file:
       - ${SHELFY_ENV_FILE:-.env}
     depends_on:
@@ -75,7 +84,7 @@ services:
       context: .
       dockerfile: Dockerfile
       args:
-        SHELFY_RUNTIME_BASE_IMAGE: ${SHELFY_RUNTIME_BASE_IMAGE:-shelfy-runtime-base:vosk-lib-0.3.45-small-ru-0.22}
+        SHELFY_RUNTIME_BASE_IMAGE: *runtime-base-image
     env_file:
       - ${SHELFY_ENV_FILE:-.env}
     depends_on:

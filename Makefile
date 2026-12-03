@@ -1,6 +1,5 @@
-APP_NAME := shelfy
 SQLC_VERSION := v1.29.0
-RUNTIME_BASE_IMAGE ?= shelfy-runtime-base:vosk-lib-0.3.45-small-ru-0.22
+RESOLVE_RUNTIME_BASE_IMAGE := docker compose config --no-env-resolution --images runtime-base
 E2E_TRIAGE := go run ./cmd/e2e-triage
 
 .DEFAULT_GOAL := help
@@ -39,21 +38,21 @@ setup:
 runtime-base: ensure-runtime-base
 
 runtime-base-rebuild:
-	docker build -f Dockerfile.base -t $(RUNTIME_BASE_IMAGE) .
+	@image="$$($(RESOLVE_RUNTIME_BASE_IMAGE))" && docker build -f Dockerfile.base -t "$$image" .
 
 ensure-runtime-base:
-	@if docker image inspect $(RUNTIME_BASE_IMAGE) >/dev/null 2>&1; then \
-		echo "reusing existing runtime base image $(RUNTIME_BASE_IMAGE)"; \
+	@image="$$($(RESOLVE_RUNTIME_BASE_IMAGE))" || exit $$?; \
+	if docker image inspect "$$image" >/dev/null 2>&1; then \
+		echo "reusing existing runtime base image $$image"; \
 	else \
-		echo "runtime base image $(RUNTIME_BASE_IMAGE) is missing; building it once"; \
-		docker build -f Dockerfile.base -t $(RUNTIME_BASE_IMAGE) .; \
+		echo "runtime base image $$image is missing; building it once"; \
+		docker build -f Dockerfile.base -t "$$image" .; \
 	fi
 
 generate:
 	go run github.com/sqlc-dev/sqlc/cmd/sqlc@$(SQLC_VERSION) generate
 
-tidy:
-	go mod tidy
+tidy: setup
 
 fmt:
 	gofmt -w ./cmd ./internal
@@ -114,5 +113,6 @@ benchmark-ingest-smoke:
 	go run ./cmd/ingest-benchmark -limit 1 -emit-report $(ARGS)
 
 benchmark-ingest-prod: ensure-runtime-base
-	docker build -t shelfy-pipeline-worker:latest .
-	go run ./cmd/ingest-benchmark -runtime-base-image $(RUNTIME_BASE_IMAGE) -pipeline-worker-image shelfy-pipeline-worker:latest $(ARGS)
+	@image="$$($(RESOLVE_RUNTIME_BASE_IMAGE))" && \
+	docker build --build-arg "SHELFY_RUNTIME_BASE_IMAGE=$$image" -t shelfy-pipeline-worker:latest . && \
+	go run ./cmd/ingest-benchmark -runtime-base-image "$$image" -pipeline-worker-image shelfy-pipeline-worker:latest $(ARGS)
