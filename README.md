@@ -52,9 +52,9 @@ make help
 
 Локальному окружению нужны:
 
-- заполненный `.env` с настройками Telegram и базы данных;
+- заполненный `.env` с настройками Telegram и базы данных. Для отдельного файла настроек сервисов задай `SHELFY_ENV_FILE` в окружении;
 - Ollama на хосте, доступный из Docker по `http://host.docker.internal:11434`;
-- Vosk `small-ru-0.22` в `./models/vosk-model-small-ru-0.22`.
+- распакованная модель в `./models/vosk-model-small-ru-0.22`. [Архив Vosk](https://alphacephei.com/vosk/models/vosk-model-small-ru-0.22.zip).
 
 После подготовки окружения запусти:
 
@@ -63,7 +63,7 @@ make setup
 make dev
 ```
 
-`make dev` запускает Docker Compose и собирает общий образ `shelfy-runtime-base:vosk-lib-0.3.45-small-ru-0.22`, если его ещё нет. Чтобы отдельно подготовить этот образ, запусти `make runtime-base`. При изменении ASR-зависимостей или окружения используй `make runtime-base-rebuild`.
+`make dev` проверяет конфигурацию Compose перед сборкой, затем запускает сервисы. Команда собирает общий образ `shelfy-runtime-base:vosk-lib-0.3.45-small-ru-0.22`, если его ещё нет. Чтобы отдельно подготовить образ, запусти `make runtime-base`. При изменении ASR-зависимостей или окружения используй `make runtime-base-rebuild`.
 
 Если нужен другой тег базового образа, задай `SHELFY_RUNTIME_BASE_IMAGE` в `.env` или окружении. Compose и команды Make используют одно значение для сборки базы, приложения и production-подобного бенчмарка.
 

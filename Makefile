@@ -8,7 +8,8 @@ E2E_TRIAGE := go run ./cmd/e2e-triage
 
 help:
 	@printf "Available commands:\n"
-	@printf "  make setup            # go mod tidy\n"
+	@printf "  make setup            # download Go modules\n"
+	@printf "  make tidy             # refresh go.mod and go.sum\n"
 	@printf "  make runtime-base     # build the shared runtime image once if it is missing\n"
 	@printf "  make runtime-base-rebuild # force-rebuild the shared runtime image\n"
 	@printf "  make dev              # start local docker compose stack in the background\n"
@@ -29,11 +30,11 @@ help:
 	@printf "  make migrate          # apply DB migrations\n"
 
 prepare:
-	@test -f .env || (echo ".env is required; copy .env.example to .env and fill secrets" && exit 1)
+	docker compose config --quiet
 	@mkdir -p tmp models
 
 setup:
-	go mod tidy
+	go mod download
 
 runtime-base: ensure-runtime-base
 
@@ -52,7 +53,8 @@ ensure-runtime-base:
 generate:
 	go run github.com/sqlc-dev/sqlc/cmd/sqlc@$(SQLC_VERSION) generate
 
-tidy: setup
+tidy:
+	go mod tidy
 
 fmt:
 	gofmt -w ./cmd ./internal
@@ -82,7 +84,8 @@ fmt-check:
 
 lint: fmt-check
 
-dev: prepare ensure-runtime-base
+dev: prepare
+	$(MAKE) ensure-runtime-base
 	docker compose up --build -d
 
 up: ensure-runtime-base
