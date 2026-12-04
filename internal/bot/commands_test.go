@@ -192,6 +192,10 @@ func (s *fakeStore) SaveIngestEvent(context.Context, string, int64, int64, int64
 	return nil
 }
 
+func (s *fakeStore) UpdateIngestStatus(context.Context, string, string, string) error {
+	return nil
+}
+
 func (s *fakeStore) UpdateDraftFields(context.Context, int64, string, *time.Time, string, domain.DraftStatus) error {
 	return nil
 }

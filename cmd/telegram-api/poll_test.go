@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"slices"
+	"strconv"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -15,6 +16,7 @@ import (
 	"github.com/igor/shelfy/internal/dispatcher"
 	"github.com/igor/shelfy/internal/domain"
 	"github.com/igor/shelfy/internal/jobs"
+	"github.com/igor/shelfy/internal/observability"
 	"github.com/igor/shelfy/internal/storage/postgres"
 	"github.com/igor/shelfy/internal/telegram"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -24,6 +26,15 @@ type ingestPollStore struct {
 	bot.BotStore
 	preflight func(string) error
 	enqueue   func(context.Context, jobs.IngestPayload, *string) error
+	failed    []string
+}
+
+func (s *ingestPollStore) UpdateIngestStatus(_ context.Context, traceID, status, _ string) error {
+	if status != "failed" {
+		return errors.New("unexpected ingest status: " + status)
+	}
+	s.failed = append(s.failed, traceID)
+	return nil
 }
 
 func (s *ingestPollStore) FindEditableDraft(context.Context, int64) (domain.DraftSession, bool, error) {
@@ -61,7 +72,13 @@ func (s *ingestPollStore) EnqueueJob(ctx context.Context, _, jobType string, pay
 
 type ingestPollTelegram struct {
 	bot.TelegramAPI
-	sent int64
+	sent  int64
+	edits []telegram.EditMessageTextRequest
+}
+
+func (tg *ingestPollTelegram) EditMessageText(_ context.Context, request telegram.EditMessageTextRequest) error {
+	tg.edits = append(tg.edits, request)
+	return nil
 }
 
 func (tg *ingestPollTelegram) SendMessage(context.Context, telegram.SendMessageRequest) (telegram.Message, error) {
@@ -76,8 +93,50 @@ func runIngestPoll(ctx context.Context, logger *slog.Logger, service *bot.Servic
 	defer mailboxes.Shutdown(context.Background())
 	pollUpdates(ctx, logger, 25, poll, func(offset int64, updates []telegram.Update) (int64, error) {
 		return dispatchNewUpdates(ctx, logger, offset, updates, mailboxes,
-			func(telegram.Update) context.Context { return ctx },
+			func(update telegram.Update) context.Context {
+				return observability.WithTraceID(ctx, strconv.FormatInt(update.UpdateID, 10))
+			},
 			func(ctx context.Context, update telegram.Update) { handleUpdate(ctx, logger, service, update) })
+	})
+}
+
+func TestPollReportsRejectedIngestAndContinues(t *testing.T) {
+	catalog, err := copycat.Load("../../assets/copy/runtime.ru.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+		defer cancel()
+		tg := &ingestPollTelegram{}
+		var attempts, offsets []int64
+		store := &ingestPollStore{enqueue: func(_ context.Context, payload jobs.IngestPayload, _ *string) error {
+			attempts = append(attempts, payload.MessageID)
+			if payload.MessageID == 55 {
+				return &pgconn.PgError{Code: "23514", Message: "synthetic job rejected"}
+			}
+			return nil
+		}}
+		poll := func(_ context.Context, offset int64, _ int) ([]telegram.Update, error) {
+			offsets = append(offsets, offset)
+			if len(offsets) == 1 {
+				return []telegram.Update{voiceUpdate(3, 55), voiceUpdate(4, 56)}, nil
+			}
+			return nil, context.Canceled
+		}
+		service := bot.NewService(store, tg, catalog, logger, "Europe/Moscow", "09:00", nil)
+		runIngestPoll(ctx, logger, service, poll)
+		if !slices.Equal(offsets, []int64{0, 5}) || !slices.Equal(attempts, []int64{55, 56}) {
+			t.Errorf("getUpdates offsets=%v, enqueue attempts=%v, want [0 5], [55 56]", offsets, attempts)
+		}
+		if !slices.Equal(store.failed, []string{"3"}) {
+			t.Errorf("failed ingest traces = %v, want [3]", store.failed)
+		}
+		if tg.sent != 2 || len(tg.edits) != 1 || tg.edits[0].MessageID != 70 || tg.edits[0].ChatID != 42 ||
+			tg.edits[0].Text != "⚠️ Не получилось принять сообщение. Попробуй отправить его ещё раз." {
+			t.Errorf("processing feedback sent=%d, edited=%+v", tg.sent, tg.edits)
+		}
 	})
 }
 
@@ -162,7 +221,7 @@ func TestPollResumesInterruptedIngestBeforeConfirming(t *testing.T) {
 			attemptedKeys = append(attemptedKeys, *key)
 			if stored.MessageID == 0 {
 				stored = payload
-				return errors.New("synthetic: enqueue committed but acknowledgment was lost")
+				return io.ErrUnexpectedEOF // The insert committed, then the connection closed before the reply.
 			}
 			return nil
 		}})

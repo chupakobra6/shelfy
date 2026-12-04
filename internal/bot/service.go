@@ -37,6 +37,7 @@ type BotStore interface {
 	UpdateUserTimezone(ctx context.Context, userID int64, timezone string) error
 	SetDraftEditPromptMessageID(ctx context.Context, draftID int64, messageID *int64) error
 	SaveIngestEvent(ctx context.Context, traceID string, userID, chatID, messageID int64, kind domain.MessageKind, status, summary string, metadata map[string]any) error
+	UpdateIngestStatus(ctx context.Context, traceID, status, summary string) error
 	UpdateDraftFields(ctx context.Context, draftID int64, name string, expiresOn *time.Time, rawDeadline string, status domain.DraftStatus) error
 }
 

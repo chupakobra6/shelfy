@@ -80,6 +80,15 @@ messages:
     max_length_hint: 180
     interpolation_fields: []
     buttons: []
+  ingest.enqueue_failed:
+    purpose: "Сообщить, что бот не принял сообщение на обработку, и предложить отправить его повторно."
+    location: "Вместо индикации обработки в том же сообщении бота."
+    trigger: "Запись задания разбора завершилась ошибкой, которую бот не повторяет."
+    auto_delete: false
+    emojis_required: true
+    max_length_hint: 120
+    interpolation_fields: []
+    buttons: []
   draft.edit_name_prompt:
     purpose: "Запрос нового названия для готового черновика."
     location: "Временное сообщение бота."

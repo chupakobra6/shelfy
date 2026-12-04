@@ -41,7 +41,7 @@ func (s *Service) HandleMessage(ctx context.Context, msg telegram.Message) error
 	ctx = observability.WithUserID(ctx, msg.From.ID)
 	var editable domain.DraftSession
 	var editing bool
-	if err := s.retryMessageStore(ctx, "find_editable_draft", isTransientMessageStoreError, func() error {
+	if err := s.retryMessageStore(ctx, "find_editable_draft", func() error {
 		var err error
 		editable, editing, err = s.store.FindEditableDraft(ctx, msg.From.ID)
 		return err
@@ -68,14 +68,14 @@ func (s *Service) HandleMessage(ctx context.Context, msg telegram.Message) error
 	if kind == domain.MessageKindUnsupported {
 		return s.handleUnsupportedMessage(ctx, msg)
 	}
-	if err := s.retryMessageStore(ctx, "ensure_user_settings", isTransientMessageStoreError, func() error {
+	if err := s.retryMessageStore(ctx, "ensure_user_settings", func() error {
 		_, err := s.ensureUserSettings(ctx, msg.From.ID, msg.Chat.ID)
 		return err
 	}); err != nil {
 		return err
 	}
 	traceID := observability.TraceID(observability.EnsureTraceID(ctx))
-	if err := s.retryMessageStore(ctx, "save_ingest_event", isTransientMessageStoreError, func() error {
+	if err := s.retryMessageStore(ctx, "save_ingest_event", func() error {
 		return s.store.SaveIngestEvent(ctx, traceID, msg.From.ID, msg.Chat.ID, msg.MessageID, kind, "queued", "accepted for background processing", map[string]any{
 			"has_text": strings.TrimSpace(msg.Text) != "",
 			"file_id":  fileID,
@@ -115,7 +115,10 @@ func (s *Service) HandleMessage(ctx context.Context, msg telegram.Message) error
 	jobType := jobTypeForMessage(kind)
 	fallbackCleanupAt := 2 * time.Minute
 	if err := s.enqueueIngestJob(ctx, jobType, payload); err != nil {
-		return err
+		if ctx.Err() != nil {
+			return err
+		}
+		return s.rejectIngest(ctx, payload, err)
 	}
 	s.logger.InfoContext(ctx, "message_accepted_async", observability.LogAttrs(ctx,
 		"message_id", msg.MessageID,
@@ -133,18 +136,34 @@ func (s *Service) enqueueIngestJob(ctx context.Context, jobType string, payload 
 		idempotencyKey = &key
 	}
 	// This is the primary durable handoff. Keep the payload and feedback ID across retries.
-	return s.retryMessageStore(ctx, jobType, func(error) bool { return true }, func() error {
+	return s.retryMessageStore(ctx, jobType, func() error {
 		return s.enqueueJobNow(ctx, payload.TraceID, jobType, payload, idempotencyKey)
 	})
 }
 
-func (s *Service) retryMessageStore(ctx context.Context, operation string, retryable func(error) bool, attempt func() error) error {
+func (s *Service) rejectIngest(ctx context.Context, payload jobs.IngestPayload, enqueueErr error) error {
+	enqueueErr = fmt.Errorf("enqueue ingest job: %w", enqueueErr)
+	statusErr := s.store.UpdateIngestStatus(ctx, payload.TraceID, "failed", "ingest job enqueue rejected")
+	text, err := s.ui.IngestEnqueueFailed()
+	if err != nil {
+		return errors.Join(enqueueErr, statusErr, err)
+	}
+	editErr := s.tg.EditMessageText(ctx, telegram.EditMessageTextRequest{
+		ChatID:    payload.ChatID,
+		MessageID: payload.FeedbackMessageID,
+		Text:      text,
+		ParseMode: "HTML",
+	})
+	return errors.Join(enqueueErr, statusErr, editErr)
+}
+
+func (s *Service) retryMessageStore(ctx context.Context, operation string, attempt func() error) error {
 	for delay := time.Second; ; delay = min(delay*2, 30*time.Second) {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
 		err := attempt()
-		if err == nil || !retryable(err) {
+		if err == nil || !isTransientMessageStoreError(err) {
 			return err
 		}
 		if err := ctx.Err(); err != nil {

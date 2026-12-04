@@ -108,6 +108,10 @@ func (r *Renderer) IngestFailed() (string, error) {
 	return r.copy.Render("ingest.failed", nil)
 }
 
+func (r *Renderer) IngestEnqueueFailed() (string, error) {
+	return r.copy.Render("ingest.enqueue_failed", nil)
+}
+
 func (r *Renderer) DraftEditNamePrompt() (string, error) {
 	return r.copy.Render("draft.edit_name_prompt", nil)
 }
