@@ -94,6 +94,10 @@ func (s *fakeStore) FindEditableDraft(context.Context, int64) (domain.DraftSessi
 	return domain.DraftSession{}, false, nil
 }
 
+func (s *fakeStore) FindFastTextDraftBySource(context.Context, int64, int64, int64) (domain.DraftSession, bool, error) {
+	return domain.DraftSession{}, false, nil
+}
+
 func (s *fakeStore) GetUserSettings(_ context.Context, _ int64) (postgres.UserSettings, error) {
 	if len(s.getUserSettingsQueue) > 0 {
 		item := s.getUserSettingsQueue[0]

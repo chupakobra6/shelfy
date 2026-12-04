@@ -27,7 +27,7 @@ func (r *Renderer) DraftCard(draft domain.DraftSession) (string, *telegram.Inlin
 		return "", nil, err
 	}
 	cleanerStatus := ""
-	if draftCleanerPending(draft) {
+	if draft.CleanerPending() {
 		cleanerStatus, err = r.copy.Render("draft.cleaner_pending", nil)
 		if err != nil {
 			return "", nil, err
@@ -146,16 +146,4 @@ func (r *Renderer) formatOptionalDate(value *time.Time) string {
 		return ""
 	}
 	return value.Format("2006-01-02")
-}
-
-func draftCleanerPending(draft domain.DraftSession) bool {
-	if draft.DraftPayload == nil {
-		return false
-	}
-	value, ok := draft.DraftPayload[domain.DraftPayloadKeyCleanerPending]
-	if !ok {
-		return false
-	}
-	pending, ok := value.(bool)
-	return ok && pending
 }

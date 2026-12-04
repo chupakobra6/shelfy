@@ -22,6 +22,17 @@ WHERE trace_id = $1
 ORDER BY created_at DESC
 LIMIT 1;
 
+-- name: GetFastTextDraftBySource :one
+SELECT id, trace_id, user_id, chat_id, source_kind, status, source_message_id, draft_message_id, feedback_message_id,
+       draft_name, draft_expires_on, raw_deadline_phrase, draft_payload, cleanup_after, created_at, updated_at,
+       confirmed_product_id, edit_prompt_message_id
+FROM draft_sessions
+WHERE user_id = $1 AND chat_id = $2 AND source_message_id = $3
+  -- The background text path stores the ID of its processing message.
+  AND source_kind = 'text' AND feedback_message_id IS NULL
+ORDER BY (status = 'ready' AND draft_message_id IS NULL), id
+LIMIT 1;
+
 -- name: GetEditableDraftSessionForUser :one
 SELECT id, trace_id, user_id, chat_id, source_kind, status, source_message_id, draft_message_id, feedback_message_id,
        draft_name, draft_expires_on, raw_deadline_phrase, draft_payload, cleanup_after, created_at, updated_at,

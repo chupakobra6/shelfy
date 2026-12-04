@@ -64,6 +64,22 @@ func (s *Store) FindDraftSessionByTraceID(ctx context.Context, traceID string) (
 	return item, err == nil, err
 }
 
+func (s *Store) FindFastTextDraftBySource(ctx context.Context, userID, chatID, messageID int64) (domain.DraftSession, bool, error) {
+	row, err := s.queries.GetFastTextDraftBySource(ctx, sqlcgen.GetFastTextDraftBySourceParams{
+		UserID:          userID,
+		ChatID:          chatID,
+		SourceMessageID: &messageID,
+	})
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return domain.DraftSession{}, false, nil
+		}
+		return domain.DraftSession{}, false, err
+	}
+	item, err := draftFromModel(row)
+	return item, err == nil, err
+}
+
 func (s *Store) FindEditableDraft(ctx context.Context, userID int64) (domain.DraftSession, bool, error) {
 	row, err := s.queries.GetEditableDraftSessionForUser(ctx, userID)
 	if err != nil {

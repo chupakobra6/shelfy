@@ -94,6 +94,11 @@ type DraftSession struct {
 	UpdatedAt           time.Time
 }
 
+func (d DraftSession) CleanerPending() bool {
+	pending, _ := d.DraftPayload[DraftPayloadKeyCleanerPending].(bool)
+	return pending
+}
+
 type DashboardStats struct {
 	ActiveCount    int
 	SoonCount      int

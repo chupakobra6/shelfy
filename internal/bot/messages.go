@@ -39,6 +39,16 @@ func (s *Service) HandleMessage(ctx context.Context, msg telegram.Message) error
 		return nil
 	}
 	ctx = observability.WithUserID(ctx, msg.From.ID)
+	kind, fileID := classifyMessage(msg)
+	if kind == domain.MessageKindText && s.textFastPath != nil && msg.MessageID > 0 {
+		draft, found, err := s.findFastTextDraft(ctx, msg)
+		if err != nil {
+			return err
+		}
+		if found {
+			return s.textFastPath.ResumeTextFast(ctx, draft)
+		}
+	}
 	var editable domain.DraftSession
 	var editing bool
 	if err := s.retryMessageStore(ctx, "find_editable_draft", func() error {
@@ -57,7 +67,6 @@ func (s *Service) HandleMessage(ctx context.Context, msg telegram.Message) error
 		return s.handleDraftEditMessage(observability.WithDraftID(ctx, editable.ID), editable, msg)
 	}
 
-	kind, fileID := classifyMessage(msg)
 	s.logger.InfoContext(ctx, "telegram_message_classified", observability.LogAttrs(ctx,
 		"message_id", msg.MessageID,
 		"kind", kind,
@@ -127,6 +136,17 @@ func (s *Service) HandleMessage(ctx context.Context, msg telegram.Message) error
 		"feedback_message_id", feedback.MessageID,
 	)...)
 	return s.scheduleDeleteMessages(ctx, traceID, msg.Chat.ID, fallbackCleanupAt, feedback.MessageID)
+}
+
+func (s *Service) findFastTextDraft(ctx context.Context, msg telegram.Message) (domain.DraftSession, bool, error) {
+	var draft domain.DraftSession
+	var found bool
+	err := s.retryMessageStore(ctx, "find_fast_text_draft", func() error {
+		var lookupErr error
+		draft, found, lookupErr = s.store.FindFastTextDraftBySource(ctx, msg.From.ID, msg.Chat.ID, msg.MessageID)
+		return lookupErr
+	})
+	return draft, found, err
 }
 
 func (s *Service) enqueueIngestJob(ctx context.Context, jobType string, payload jobs.IngestPayload) error {

@@ -16,11 +16,13 @@ import (
 
 type TextFastPath interface {
 	TryHandleTextFast(ctx context.Context, payload jobs.IngestPayload) (bool, error)
+	ResumeTextFast(ctx context.Context, draft domain.DraftSession) error
 }
 
 type BotStore interface {
 	CurrentNow(ctx context.Context, fallback time.Time) (time.Time, error)
 	EnqueueJob(ctx context.Context, traceID, jobType string, payload any, runAt time.Time, idempotencyKey *string) error
+	FindFastTextDraftBySource(ctx context.Context, userID, chatID, messageID int64) (domain.DraftSession, bool, error)
 	FindEditableDraft(ctx context.Context, userID int64) (domain.DraftSession, bool, error)
 	GetUserSettings(ctx context.Context, userID int64) (postgres.UserSettings, error)
 	UpsertUserSettings(ctx context.Context, settings postgres.UserSettings) error

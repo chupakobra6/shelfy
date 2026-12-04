@@ -17,6 +17,46 @@ type fastPathStub struct {
 	err         error
 	called      bool
 	lastPayload jobs.IngestPayload
+	resumed     []domain.DraftSession
+}
+
+func (s *fastPathStub) ResumeTextFast(_ context.Context, draft domain.DraftSession) error {
+	s.resumed = append(s.resumed, draft)
+	return s.err
+}
+
+type replayDraftStore struct {
+	fakeStore
+	source         [3]int64
+	editableLookup bool
+}
+
+func (s *replayDraftStore) FindFastTextDraftBySource(_ context.Context, userID, chatID, messageID int64) (domain.DraftSession, bool, error) {
+	s.source = [3]int64{userID, chatID, messageID}
+	return domain.DraftSession{ID: 8, Status: domain.DraftStatusConfirmed}, true, nil
+}
+
+func (s *replayDraftStore) FindEditableDraft(context.Context, int64) (domain.DraftSession, bool, error) {
+	s.editableLookup = true
+	return domain.DraftSession{ID: 9, Status: domain.DraftStatusEditingName}, true, nil
+}
+
+func TestHandleMessageResumesFastTextBeforeDraftEdit(t *testing.T) {
+	store := &replayDraftStore{}
+	fast := &fastPathStub{}
+	service := NewService(store, nil, nil, newDiscardLogger(), "Europe/Moscow", "09:00", fast)
+	err := service.HandleMessage(t.Context(), telegram.Message{
+		MessageID: 501, From: &telegram.User{ID: 42}, Chat: telegram.Chat{ID: 43, Type: "private"}, Text: "зефир завтра",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if store.source != [3]int64{42, 43, 501} || store.editableLookup || fast.called {
+		t.Fatalf("source=%v, editable lookup=%t, parse=%t", store.source, store.editableLookup, fast.called)
+	}
+	if len(fast.resumed) != 1 || fast.resumed[0].ID != 8 || fast.resumed[0].Status != domain.DraftStatusConfirmed {
+		t.Fatalf("resumed drafts = %+v, want only the original confirmed draft", fast.resumed)
+	}
 }
 
 func (s *fastPathStub) TryHandleTextFast(_ context.Context, payload jobs.IngestPayload) (bool, error) {

@@ -97,6 +97,34 @@ func (s *Service) TryHandleTextFast(ctx context.Context, payload jobs.IngestPayl
 	return true, nil
 }
 
+func (s *Service) ResumeTextFast(ctx context.Context, draft domain.DraftSession) error {
+	ctx = observability.WithTraceID(ctx, draft.TraceID)
+	ctx = observability.WithDraftID(ctx, draft.ID)
+	s.logger.InfoContext(ctx, "fast_text_replay", observability.LogAttrs(ctx,
+		"status", draft.Status,
+		"has_card", draft.DraftMessageID != nil,
+	)...)
+	if draft.Status != domain.DraftStatusReady || !draft.CleanerPending() {
+		return nil
+	}
+	if draft.DraftMessageID == nil {
+		if err := s.publishDraftCard(ctx, draft.ID); err != nil {
+			return err
+		}
+	}
+	payload := jobs.IngestPayload{
+		TraceID: draft.TraceID,
+		UserID:  draft.UserID,
+		ChatID:  draft.ChatID,
+		Kind:    draft.SourceKind,
+	}
+	if err := s.finishDraftReady(ctx, payload, "draft created"); err != nil {
+		return err
+	}
+	normalizedInput, _ := draft.DraftPayload[domain.DraftPayloadKeyNormalizedInput].(string)
+	return s.enqueueBackgroundCleaner(ctx, payload, draft, normalizedInput)
+}
+
 func (s *Service) ProcessJob(ctx context.Context, job jobs.Envelope) error {
 	switch job.JobType {
 	case domain.JobTypeIngestText:

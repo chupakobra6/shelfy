@@ -161,6 +161,50 @@ func (q *Queries) GetEditableDraftSessionForUser(ctx context.Context, userID int
 	return i, err
 }
 
+const getFastTextDraftBySource = `-- name: GetFastTextDraftBySource :one
+SELECT id, trace_id, user_id, chat_id, source_kind, status, source_message_id, draft_message_id, feedback_message_id,
+       draft_name, draft_expires_on, raw_deadline_phrase, draft_payload, cleanup_after, created_at, updated_at,
+       confirmed_product_id, edit_prompt_message_id
+FROM draft_sessions
+WHERE user_id = $1 AND chat_id = $2 AND source_message_id = $3
+  -- The background text path stores the ID of its processing message.
+  AND source_kind = 'text' AND feedback_message_id IS NULL
+ORDER BY (status = 'ready' AND draft_message_id IS NULL), id
+LIMIT 1
+`
+
+type GetFastTextDraftBySourceParams struct {
+	UserID          int64
+	ChatID          int64
+	SourceMessageID *int64
+}
+
+func (q *Queries) GetFastTextDraftBySource(ctx context.Context, arg GetFastTextDraftBySourceParams) (DraftSession, error) {
+	row := q.db.QueryRow(ctx, getFastTextDraftBySource, arg.UserID, arg.ChatID, arg.SourceMessageID)
+	var i DraftSession
+	err := row.Scan(
+		&i.ID,
+		&i.TraceID,
+		&i.UserID,
+		&i.ChatID,
+		&i.SourceKind,
+		&i.Status,
+		&i.SourceMessageID,
+		&i.DraftMessageID,
+		&i.FeedbackMessageID,
+		&i.DraftName,
+		&i.DraftExpiresOn,
+		&i.RawDeadlinePhrase,
+		&i.DraftPayload,
+		&i.CleanupAfter,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.ConfirmedProductID,
+		&i.EditPromptMessageID,
+	)
+	return i, err
+}
+
 const listStaleDraftSessions = `-- name: ListStaleDraftSessions :many
 SELECT id, trace_id, user_id, chat_id, source_kind, status, source_message_id, draft_message_id, feedback_message_id,
        draft_name, draft_expires_on, raw_deadline_phrase, draft_payload, cleanup_after, created_at, updated_at,
