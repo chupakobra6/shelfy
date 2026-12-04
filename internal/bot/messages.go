@@ -2,7 +2,10 @@ package bot
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io"
+	"net"
 	"strings"
 	"time"
 
@@ -10,6 +13,7 @@ import (
 	"github.com/igor/shelfy/internal/jobs"
 	"github.com/igor/shelfy/internal/observability"
 	"github.com/igor/shelfy/internal/telegram"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 const transientInputCleanupTTL = 6 * time.Second
@@ -35,9 +39,16 @@ func (s *Service) HandleMessage(ctx context.Context, msg telegram.Message) error
 		return nil
 	}
 	ctx = observability.WithUserID(ctx, msg.From.ID)
-	if editable, ok, err := s.store.FindEditableDraft(ctx, msg.From.ID); err != nil {
+	var editable domain.DraftSession
+	var editing bool
+	if err := s.retryMessageStore(ctx, "find_editable_draft", isTransientMessageStoreError, func() error {
+		var err error
+		editable, editing, err = s.store.FindEditableDraft(ctx, msg.From.ID)
 		return err
-	} else if ok && msg.Text != "" {
+	}); err != nil {
+		return err
+	}
+	if editing && msg.Text != "" {
 		s.logger.InfoContext(ctx, "draft_edit_input_received", observability.LogAttrs(ctx,
 			"draft_id", editable.ID,
 			"message_id", msg.MessageID,
@@ -57,13 +68,18 @@ func (s *Service) HandleMessage(ctx context.Context, msg telegram.Message) error
 	if kind == domain.MessageKindUnsupported {
 		return s.handleUnsupportedMessage(ctx, msg)
 	}
-	if _, err := s.ensureUserSettings(ctx, msg.From.ID, msg.Chat.ID); err != nil {
+	if err := s.retryMessageStore(ctx, "ensure_user_settings", isTransientMessageStoreError, func() error {
+		_, err := s.ensureUserSettings(ctx, msg.From.ID, msg.Chat.ID)
+		return err
+	}); err != nil {
 		return err
 	}
 	traceID := observability.TraceID(observability.EnsureTraceID(ctx))
-	if err := s.store.SaveIngestEvent(ctx, traceID, msg.From.ID, msg.Chat.ID, msg.MessageID, kind, "queued", "accepted for background processing", map[string]any{
-		"has_text": strings.TrimSpace(msg.Text) != "",
-		"file_id":  fileID,
+	if err := s.retryMessageStore(ctx, "save_ingest_event", isTransientMessageStoreError, func() error {
+		return s.store.SaveIngestEvent(ctx, traceID, msg.From.ID, msg.Chat.ID, msg.MessageID, kind, "queued", "accepted for background processing", map[string]any{
+			"has_text": strings.TrimSpace(msg.Text) != "",
+			"file_id":  fileID,
+		})
 	}); err != nil {
 		return err
 	}
@@ -116,20 +132,26 @@ func (s *Service) enqueueIngestJob(ctx context.Context, jobType string, payload 
 		key := fmt.Sprintf("telegram-ingest:%d:%d", payload.ChatID, payload.MessageID)
 		idempotencyKey = &key
 	}
+	// This is the primary durable handoff. Keep the payload and feedback ID across retries.
+	return s.retryMessageStore(ctx, jobType, func(error) bool { return true }, func() error {
+		return s.enqueueJobNow(ctx, payload.TraceID, jobType, payload, idempotencyKey)
+	})
+}
+
+func (s *Service) retryMessageStore(ctx context.Context, operation string, retryable func(error) bool, attempt func() error) error {
 	for delay := time.Second; ; delay = min(delay*2, 30*time.Second) {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		err := s.enqueueJobNow(ctx, payload.TraceID, jobType, payload, idempotencyKey)
-		if err == nil {
-			return nil
+		err := attempt()
+		if err == nil || !retryable(err) {
+			return err
 		}
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		s.logger.WarnContext(ctx, "message_ingest_enqueue_retrying", observability.LogAttrs(ctx,
-			"message_id", payload.MessageID,
-			"job_type", jobType,
+		s.logger.WarnContext(ctx, "message_ingest_storage_retrying", observability.LogAttrs(ctx,
+			"operation", operation,
 			"retry_delay", delay,
 			"error", err,
 		)...)
@@ -139,6 +161,23 @@ func (s *Service) enqueueIngestJob(ctx context.Context, jobType string, payload 
 		case <-time.After(delay):
 		}
 	}
+}
+
+func isTransientMessageStoreError(err error) bool {
+	var dbError *pgconn.PgError
+	if errors.As(err, &dbError) {
+		switch dbError.Code {
+		case "08000", "08001", "08003", "08006", "08007", // Connection exceptions.
+			"40001", "40P01", "55P03", // Transaction contention.
+			"53300", "57P01", "57P02", "57P03": // Server capacity or availability.
+			return true
+		default:
+			return false
+		}
+	}
+	var networkError *net.OpError
+	return pgconn.SafeToRetry(err) || pgconn.Timeout(err) || errors.As(err, &networkError) ||
+		errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF)
 }
 
 func (s *Service) tryHandleTextFast(ctx context.Context, payload jobs.IngestPayload) (bool, error) {

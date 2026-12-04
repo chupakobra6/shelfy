@@ -17,23 +17,32 @@ import (
 	"github.com/igor/shelfy/internal/jobs"
 	"github.com/igor/shelfy/internal/storage/postgres"
 	"github.com/igor/shelfy/internal/telegram"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 type ingestPollStore struct {
 	bot.BotStore
-	enqueue func(context.Context, jobs.IngestPayload, *string) error
+	preflight func(string) error
+	enqueue   func(context.Context, jobs.IngestPayload, *string) error
 }
 
 func (s *ingestPollStore) FindEditableDraft(context.Context, int64) (domain.DraftSession, bool, error) {
-	return domain.DraftSession{}, false, nil
+	return domain.DraftSession{}, false, s.check("find_editable_draft")
 }
 
 func (s *ingestPollStore) GetUserSettings(context.Context, int64) (postgres.UserSettings, error) {
-	return postgres.UserSettings{UserID: 42, ChatID: 42}, nil
+	return postgres.UserSettings{UserID: 42, ChatID: 42}, s.check("ensure_user_settings")
 }
 
 func (s *ingestPollStore) SaveIngestEvent(context.Context, string, int64, int64, int64, domain.MessageKind, string, string, map[string]any) error {
-	return nil
+	return s.check("save_ingest_event")
+}
+
+func (s *ingestPollStore) check(operation string) error {
+	if s.preflight == nil {
+		return nil
+	}
+	return s.preflight(operation)
 }
 
 func (s *ingestPollStore) CurrentNow(_ context.Context, now time.Time) (time.Time, error) {
@@ -60,6 +69,25 @@ func (tg *ingestPollTelegram) SendMessage(context.Context, telegram.SendMessageR
 	return telegram.Message{MessageID: 69 + tg.sent}, nil
 }
 
+func runIngestPoll(ctx context.Context, logger *slog.Logger, service *bot.Service,
+	poll func(context.Context, int64, int) ([]telegram.Update, error),
+) {
+	mailboxes := dispatcher.New(32, time.Minute)
+	defer mailboxes.Shutdown(context.Background())
+	pollUpdates(ctx, logger, 25, poll, func(offset int64, updates []telegram.Update) (int64, error) {
+		return dispatchNewUpdates(ctx, logger, offset, updates, mailboxes,
+			func(telegram.Update) context.Context { return ctx },
+			func(ctx context.Context, update telegram.Update) { handleUpdate(ctx, logger, service, update) })
+	})
+}
+
+func voiceUpdate(updateID, messageID int64) telegram.Update {
+	return telegram.Update{UpdateID: updateID, Message: &telegram.Message{
+		MessageID: messageID, From: &telegram.User{ID: 42}, Chat: telegram.Chat{ID: 42, Type: "private"},
+		Voice: &telegram.Voice{FileID: "synthetic-voice"},
+	}}
+}
+
 func TestPollResumesInterruptedIngestBeforeConfirming(t *testing.T) {
 	catalog, err := copycat.Load("../../assets/copy/runtime.ru.yaml")
 	if err != nil {
@@ -67,10 +95,7 @@ func TestPollResumesInterruptedIngestBeforeConfirming(t *testing.T) {
 	}
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	synctest.Test(t, func(t *testing.T) {
-		pending := []telegram.Update{{UpdateID: 3, Message: &telegram.Message{
-			MessageID: 55, From: &telegram.User{ID: 42}, Chat: telegram.Chat{ID: 42, Type: "private"},
-			Voice: &telegram.Voice{FileID: "synthetic-voice"},
-		}}}
+		pending := []telegram.Update{voiceUpdate(3, 55)}
 		pollOffsets := make(chan int64, 4)
 		poll := func(ctx context.Context, offset int64, _ int) ([]telegram.Update, error) {
 			for len(pending) > 0 && pending[0].UpdateID < offset {
@@ -96,17 +121,11 @@ func TestPollResumesInterruptedIngestBeforeConfirming(t *testing.T) {
 		tg := &ingestPollTelegram{}
 		start := func(store *ingestPollStore) func() {
 			ctx, cancel := context.WithCancel(t.Context())
-			mailboxes := dispatcher.New(32, time.Minute)
 			service := bot.NewService(store, tg, catalog, logger, "Europe/Moscow", "09:00", nil)
 			done := make(chan struct{})
 			go func() {
 				defer close(done)
-				defer mailboxes.Shutdown(context.Background())
-				pollUpdates(ctx, logger, 25, poll, func(offset int64, updates []telegram.Update) (int64, error) {
-					return dispatchNewUpdates(ctx, logger, offset, updates, mailboxes,
-						func(telegram.Update) context.Context { return ctx },
-						func(ctx context.Context, update telegram.Update) { handleUpdate(ctx, logger, service, update) })
-				})
+				runIngestPoll(ctx, logger, service, poll)
 			}()
 			return func() {
 				cancel()
@@ -165,6 +184,64 @@ func TestPollResumesInterruptedIngestBeforeConfirming(t *testing.T) {
 	})
 }
 
+func TestPollRetriesTransientIngestPreflight(t *testing.T) {
+	catalog, err := copycat.Load("../../assets/copy/runtime.ru.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	tests := []struct {
+		operation string
+		errorCode string
+		wantJobs  []int64
+	}{
+		{"find_editable_draft", "08006", []int64{55, 56}},
+		{"ensure_user_settings", "57P03", []int64{55, 56}},
+		{"save_ingest_event", "40001", []int64{55, 56}},
+		{"save_ingest_event", "23514", []int64{56}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.operation+"/"+tt.errorCode, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				tg := &ingestPollTelegram{}
+				var enqueued, offsets []int64
+				attempts := 0
+				store := &ingestPollStore{
+					preflight: func(operation string) error {
+						if operation == tt.operation {
+							attempts++
+							if attempts == 1 {
+								return &pgconn.PgError{Code: tt.errorCode, Message: "synthetic preflight error"}
+							}
+						}
+						return nil
+					},
+					enqueue: func(_ context.Context, payload jobs.IngestPayload, _ *string) error {
+						enqueued = append(enqueued, payload.MessageID)
+						return nil
+					},
+				}
+				poll := func(_ context.Context, offset int64, _ int) ([]telegram.Update, error) {
+					offsets = append(offsets, offset)
+					if len(offsets) == 1 {
+						return []telegram.Update{voiceUpdate(3, 55), voiceUpdate(4, 56)}, nil
+					}
+					return nil, context.Canceled
+				}
+				service := bot.NewService(store, tg, catalog, logger, "Europe/Moscow", "09:00", nil)
+				runIngestPoll(t.Context(), logger, service, poll)
+				if len(tt.wantJobs) == 2 && attempts != 3 {
+					t.Errorf("poll discarded a message after %s failed: attempts=%d, enqueued=%v", tt.operation, attempts, enqueued)
+				}
+				if !slices.Equal(offsets, []int64{0, 5}) || !slices.Equal(enqueued, tt.wantJobs) || tg.sent != int64(len(tt.wantJobs)) {
+					t.Fatalf("getUpdates offsets=%v, enqueued=%v, feedback=%d, want [0 5], %v, %d",
+						offsets, enqueued, tg.sent, tt.wantJobs, len(tt.wantJobs))
+				}
+			})
+		})
+	}
+}
+
 func TestDispatchNewUpdatesKeepsMailboxOrderWhileWaiting(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	synctest.Test(t, func(t *testing.T) {
@@ -201,6 +278,48 @@ func TestDispatchNewUpdatesKeepsMailboxOrderWhileWaiting(t *testing.T) {
 		synctest.Wait()
 		if len(handled) != 2 || <-handled != 3 || <-handled != 4 || len(result) != 1 || <-result != 6 {
 			t.Fatal("batch did not finish in mailbox order with offset 6")
+		}
+	})
+}
+
+func TestPollResetsOffsetBeforeNewTelegramSequence(t *testing.T) {
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	synctest.Test(t, func(t *testing.T) {
+		ctx := t.Context()
+		mailboxes := dispatcher.New(32, time.Minute)
+		defer mailboxes.Shutdown(ctx)
+
+		var offsets, dispatched []int64
+		poll := func(_ context.Context, offset int64, _ int) ([]telegram.Update, error) {
+			offsets = append(offsets, offset)
+			switch len(offsets) {
+			case 1:
+				return []telegram.Update{{UpdateID: 300}}, nil
+			case 2:
+				time.Sleep(23 * time.Hour)
+				return []telegram.Update{{UpdateID: 300}}, nil
+			case 3:
+				time.Sleep(time.Hour)
+				return nil, nil
+			case 4:
+				time.Sleep(6 * 24 * time.Hour)
+				// The server would confirm and drop this new update at the old offset.
+				if offset <= 7 {
+					return []telegram.Update{{UpdateID: 7}}, nil
+				}
+				return nil, nil
+			default:
+				return nil, context.Canceled
+			}
+		}
+		pollUpdates(ctx, logger, 25, poll, func(offset int64, updates []telegram.Update) (int64, error) {
+			return dispatchNewUpdates(ctx, logger, offset, updates, mailboxes, func(update telegram.Update) context.Context {
+				dispatched = append(dispatched, update.UpdateID)
+				return ctx
+			}, func(context.Context, telegram.Update) {})
+		})
+		if !slices.Equal(offsets, []int64{0, 301, 301, 0, 8}) || !slices.Equal(dispatched, []int64{300, 7}) {
+			t.Fatalf("getUpdates offsets = %v, dispatched IDs = %v", offsets, dispatched)
 		}
 	})
 }

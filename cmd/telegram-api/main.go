@@ -88,13 +88,21 @@ func run() error {
 	return nil
 }
 
+// Telegram retains unconfirmed updates for at most a day, but can change the ID sequence after a week.
+const telegramOffsetIdleLimit = 24 * time.Hour
+
 func pollUpdates(ctx context.Context, logger *slog.Logger, timeout int,
 	poll func(context.Context, int64, int) ([]telegram.Update, error),
 	dispatch func(int64, []telegram.Update) (int64, error),
 ) {
 	var offset int64
+	var offsetAdvancedAt time.Time
 	var pollErrorStreak int
 	for {
+		if offset != 0 && time.Since(offsetAdvancedAt) >= telegramOffsetIdleLimit {
+			logger.DebugContext(ctx, "poll_offset_expired", "previous_offset", offset)
+			offset = 0
+		}
 		updates, err := poll(ctx, offset, timeout)
 		if err != nil {
 			if errors.Is(err, context.Canceled) {
@@ -117,9 +125,13 @@ func pollUpdates(ctx context.Context, logger *slog.Logger, timeout int,
 				"last_update_id", updates[len(updates)-1].UpdateID,
 			)
 		}
-		offset, err = dispatch(offset, updates)
+		nextOffset, err := dispatch(offset, updates)
 		if err != nil {
 			return
+		}
+		if nextOffset != offset {
+			offset = nextOffset
+			offsetAdvancedAt = time.Now()
 		}
 	}
 }
