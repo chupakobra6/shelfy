@@ -67,6 +67,20 @@ func (c *Client) PollUpdates(ctx context.Context, offset int64, timeoutSeconds i
 	return response.Result, nil
 }
 
+func (c *Client) GetMe(ctx context.Context) (User, error) {
+	var response struct {
+		BaseResponse
+		Result User `json:"result"`
+	}
+	if err := c.callJSON(ctx, "getMe", struct{}{}, &response); err != nil {
+		return User{}, err
+	}
+	if !response.OK || !response.Result.IsBot || response.Result.ID <= 0 {
+		return User{}, errors.New("getMe did not return a bot identity")
+	}
+	return response.Result, nil
+}
+
 func (c *Client) SendMessage(ctx context.Context, request SendMessageRequest) (Message, error) {
 	startedAt := time.Now()
 	var response SendMessageResponse

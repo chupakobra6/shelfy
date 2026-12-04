@@ -13,6 +13,7 @@ import (
 
 	"github.com/igor/shelfy/internal/domain"
 	"github.com/igor/shelfy/internal/storage/postgres"
+	"github.com/igor/shelfy/internal/telegram"
 )
 
 type fakeControlStore struct {
@@ -24,6 +25,45 @@ type fakeControlStore struct {
 	resetDigestLocalTime string
 	activeJobCounts      []int64
 	activeJobCountCalls  int
+}
+
+func TestE2EIdentityReadsOnlyTheCurrentBot(t *testing.T) {
+	store := &fakeControlStore{}
+	tg := &fakeTelegram{bot: telegram.User{ID: 900, Username: "not-in-response", IsBot: true}}
+	const path = "/control/e2e/identity"
+	request := httptest.NewRequest(http.MethodGet, path, nil)
+	rec := httptest.NewRecorder()
+	newControlTestService(store, tg, false).Handler().ServeHTTP(rec, request)
+	if rec.Code != http.StatusNotFound || tg.getMeCalls != 0 {
+		t.Fatalf("disabled identity: status=%d, getMe=%d", rec.Code, tg.getMeCalls)
+	}
+
+	handler := newControlTestService(store, tg, true).Handler()
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, path, nil))
+	if rec.Code != http.StatusMethodNotAllowed || tg.getMeCalls != 0 {
+		t.Fatalf("non-GET identity: status=%d, getMe=%d", rec.Code, tg.getMeCalls)
+	}
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, request)
+	var body map[string]int64
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if rec.Code != http.StatusOK || rec.Header().Get("Cache-Control") != "no-store" ||
+		len(body) != 2 || body["user_id"] != 8031865593 || body["bot_id"] != 900 {
+		t.Fatalf("identity: status=%d, headers=%v, body=%v", rec.Code, rec.Header(), body)
+	}
+
+	tg.getMeErr = errors.New("detail for the Bot API caller")
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, request)
+	if rec.Code != http.StatusBadGateway || rec.Body.String() != "could not verify Shelfy bot identity\n" {
+		t.Fatalf("getMe failure: status=%d, body=%s", rec.Code, rec.Body.String())
+	}
+	if tg.getMeCalls != 2 || store.resetCalls != 0 || len(tg.deleteRequests) != 0 || len(tg.sendRequests) != 0 {
+		t.Fatal("identity touched test application state")
+	}
 }
 
 func (s *fakeControlStore) SetClockOverride(context.Context, *time.Time) error {

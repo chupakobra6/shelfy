@@ -17,6 +17,7 @@ import (
 )
 
 type TelegramAPI interface {
+	GetMe(ctx context.Context) (telegram.User, error)
 	DeleteMessage(ctx context.Context, chatID, messageID int64) error
 	DeleteMessages(ctx context.Context, chatID int64, messageIDs []int64) error
 	SendMessage(ctx context.Context, request telegram.SendMessageRequest) (telegram.Message, error)

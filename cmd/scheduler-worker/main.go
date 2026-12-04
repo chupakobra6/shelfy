@@ -38,7 +38,7 @@ func run() error {
 		DefaultTimezone: runtime.Config.DefaultTimezone,
 		DigestLocalTime: runtime.Config.DigestLocalTime,
 		E2ETestUserID:   runtime.Config.E2ETestUserID,
-		EnableE2EReset:  cfg.EnableDevControl && !cfg.IsProduction() && cfg.E2ETestUserID != 0,
+		EnableE2EReset:  cfg.EnableDevControl && !cfg.IsProduction() && cfg.E2ETestUserID > 0,
 	})
 
 	if cfg.EnableDevControl && !cfg.IsProduction() {

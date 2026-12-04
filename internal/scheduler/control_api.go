@@ -29,9 +29,25 @@ func (s *Service) Handler() http.Handler {
 	mux.HandleFunc("/control/jobs/run-due", s.handleRunDue)
 	mux.HandleFunc("/control/digests/reconcile", s.handleReconcile)
 	if s.enableE2EReset {
+		mux.HandleFunc("/control/e2e/identity", s.handleE2EIdentity)
 		mux.HandleFunc("/control/e2e/reset", s.handleE2EReset)
 	}
 	return mux
+}
+
+func (s *Service) handleE2EIdentity(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	bot, err := s.tg.GetMe(r.Context())
+	if err != nil {
+		http.Error(w, "could not verify Shelfy bot identity", http.StatusBadGateway)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	_ = json.NewEncoder(w).Encode(map[string]int64{"user_id": s.e2eTestUserID, "bot_id": bot.ID})
 }
 
 func (s *Service) handleSetTime(w http.ResponseWriter, r *http.Request) {

@@ -14,12 +14,20 @@ import (
 )
 
 type fakeTelegram struct {
+	bot            telegram.User
+	getMeErr       error
+	getMeCalls     int
 	deleteErrs     []error
 	deleteBatchErr error
 	deleteRequests []int64
 	deleteBatches  [][]int64
 	sendResponses  []telegram.Message
 	sendRequests   []telegram.SendMessageRequest
+}
+
+func (t *fakeTelegram) GetMe(context.Context) (telegram.User, error) {
+	t.getMeCalls++
+	return t.bot, t.getMeErr
 }
 
 func (t *fakeTelegram) DeleteMessage(_ context.Context, _ int64, messageID int64) error {

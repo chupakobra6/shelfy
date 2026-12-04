@@ -11,6 +11,33 @@ import (
 	"time"
 )
 
+func TestGetMeReadsOnlyValidBotIdentity(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		body string
+		want int64
+	}{
+		{"bot", `{"ok":true,"result":{"id":900,"is_bot":true}}`, 900},
+		{"regular user", `{"ok":true,"result":{"id":900,"is_bot":false}}`, 0},
+		{"Bot API rejection", `{"ok":false}`, 0},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			client := &Client{token: "synthetic-token", http: &http.Client{
+				Transport: roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+					if req.Method != http.MethodPost || req.URL.Path != "/botsynthetic-token/getMe" {
+						t.Fatalf("unexpected Bot API request: %s %s", req.Method, req.URL.Path)
+					}
+					return jsonResponse(tt.body), nil
+				}),
+			}}
+			bot, err := client.GetMe(t.Context())
+			if (err != nil) != (tt.want == 0) || bot.ID != tt.want {
+				t.Fatalf("bot=%+v, err=%v, want id=%d", bot, err, tt.want)
+			}
+		})
+	}
+}
+
 func TestRequestTimeout(t *testing.T) {
 	client := &Client{}
 
