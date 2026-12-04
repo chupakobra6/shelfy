@@ -34,14 +34,15 @@ func run() error {
 	defer runtime.Close()
 	cfg := runtime.Config
 	tg := telegram.NewClient(cfg.BotToken, runtime.Logger)
+	enableE2EControl := cfg.EnableDevControl && !cfg.IsProduction() && cfg.E2ETestUserID > 0
 	service := scheduler.NewService(runtime.Store, tg, runtime.Copy, runtime.Logger, scheduler.Options{
-		DefaultTimezone: runtime.Config.DefaultTimezone,
-		DigestLocalTime: runtime.Config.DigestLocalTime,
-		E2ETestUserID:   runtime.Config.E2ETestUserID,
-		EnableE2EReset:  cfg.EnableDevControl && !cfg.IsProduction() && cfg.E2ETestUserID > 0,
+		DefaultTimezone:  runtime.Config.DefaultTimezone,
+		DigestLocalTime:  runtime.Config.DigestLocalTime,
+		E2ETestUserID:    runtime.Config.E2ETestUserID,
+		EnableE2EControl: enableE2EControl,
 	})
 
-	if cfg.EnableDevControl && !cfg.IsProduction() {
+	if enableE2EControl {
 		server := &http.Server{
 			Addr:              cfg.DevControlAddr,
 			Handler:           service.Handler(),

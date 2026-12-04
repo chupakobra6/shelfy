@@ -42,33 +42,33 @@ type Store interface {
 }
 
 type Options struct {
-	DefaultTimezone string
-	DigestLocalTime string
-	E2ETestUserID   int64
-	EnableE2EReset  bool
+	DefaultTimezone  string
+	DigestLocalTime  string
+	E2ETestUserID    int64
+	EnableE2EControl bool
 }
 
 type Service struct {
-	store           Store
-	tg              TelegramAPI
-	ui              *ui.Renderer
-	logger          *slog.Logger
-	defaultTimezone string
-	digestLocalTime string
-	e2eTestUserID   int64
-	enableE2EReset  bool
+	store            Store
+	tg               TelegramAPI
+	ui               *ui.Renderer
+	logger           *slog.Logger
+	defaultTimezone  string
+	digestLocalTime  string
+	e2eTestUserID    int64
+	enableE2EControl bool
 }
 
 func NewService(store *postgres.Store, tg *telegram.Client, copy *copycat.Loader, logger *slog.Logger, options Options) *Service {
 	return &Service{
-		store:           store,
-		tg:              tg,
-		ui:              ui.New(copy),
-		logger:          logger,
-		defaultTimezone: options.DefaultTimezone,
-		digestLocalTime: options.DigestLocalTime,
-		e2eTestUserID:   options.E2ETestUserID,
-		enableE2EReset:  options.EnableE2EReset,
+		store:            store,
+		tg:               tg,
+		ui:               ui.New(copy),
+		logger:           logger,
+		defaultTimezone:  options.DefaultTimezone,
+		digestLocalTime:  options.DigestLocalTime,
+		e2eTestUserID:    options.E2ETestUserID,
+		enableE2EControl: options.EnableE2EControl,
 	}
 }
 

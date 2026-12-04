@@ -25,6 +25,7 @@ type fakeControlStore struct {
 	resetDigestLocalTime string
 	activeJobCounts      []int64
 	activeJobCountCalls  int
+	clockOverrideCalls   int
 }
 
 func TestE2EIdentityReadsOnlyTheCurrentBot(t *testing.T) {
@@ -46,13 +47,15 @@ func TestE2EIdentityReadsOnlyTheCurrentBot(t *testing.T) {
 	}
 	rec = httptest.NewRecorder()
 	handler.ServeHTTP(rec, request)
-	var body map[string]int64
-	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+	var body e2eControlIdentity
+	decoder := json.NewDecoder(rec.Body)
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&body); err != nil {
 		t.Fatal(err)
 	}
 	if rec.Code != http.StatusOK || rec.Header().Get("Cache-Control") != "no-store" ||
-		len(body) != 2 || body["user_id"] != 8031865593 || body["bot_id"] != 900 {
-		t.Fatalf("identity: status=%d, headers=%v, body=%v", rec.Code, rec.Header(), body)
+		body.UserID != 8031865593 || body.BotID != 900 || body.Binding == "" {
+		t.Fatalf("identity: status=%d, user=%d, bot=%d", rec.Code, body.UserID, body.BotID)
 	}
 
 	tg.getMeErr = errors.New("detail for the Bot API caller")
@@ -67,6 +70,7 @@ func TestE2EIdentityReadsOnlyTheCurrentBot(t *testing.T) {
 }
 
 func (s *fakeControlStore) SetClockOverride(context.Context, *time.Time) error {
+	s.clockOverrideCalls++
 	return nil
 }
 
@@ -140,31 +144,66 @@ func (s *fakeControlStore) ResetE2EUserState(_ context.Context, userID int64, de
 
 func newControlTestService(store Store, tg TelegramAPI, enable bool) *Service {
 	return &Service{
-		store:           store,
-		tg:              tg,
-		logger:          slog.New(slog.NewTextHandler(io.Discard, nil)),
-		defaultTimezone: "Europe/Moscow",
-		digestLocalTime: "09:00",
-		e2eTestUserID:   8031865593,
-		enableE2EReset:  enable,
+		store:            store,
+		tg:               tg,
+		logger:           slog.New(slog.NewTextHandler(io.Discard, nil)),
+		defaultTimezone:  "Europe/Moscow",
+		digestLocalTime:  "09:00",
+		e2eTestUserID:    8031865593,
+		enableE2EControl: enable,
 	}
 }
 
-func TestHandlerRegistersE2EResetOnlyWhenEnabled(t *testing.T) {
+func TestHandlerRegistersBoundE2EActionsOnlyWhenEnabled(t *testing.T) {
 	disabled := newControlTestService(&fakeControlStore{}, &fakeTelegram{}, false)
-	req := httptest.NewRequest(http.MethodGet, "/control/e2e/reset", nil)
+	req := httptest.NewRequest(http.MethodPost, controlActionPrefix+"/reset", nil)
 	rec := httptest.NewRecorder()
 	disabled.Handler().ServeHTTP(rec, req)
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("disabled reset handler code = %d, want %d", rec.Code, http.StatusNotFound)
 	}
 
-	enabled := newControlTestService(&fakeControlStore{}, &fakeTelegram{}, true)
-	rec = httptest.NewRecorder()
-	enabled.Handler().ServeHTTP(rec, req)
-	if rec.Code != http.StatusMethodNotAllowed {
-		t.Fatalf("enabled reset handler code = %d, want %d", rec.Code, http.StatusMethodNotAllowed)
+	verifiedStore, switchedStore := &fakeControlStore{}, &fakeControlStore{}
+	verified := newControlTestService(verifiedStore, &fakeTelegram{}, true).Handler()
+	switched := newControlTestService(switchedStore, &fakeTelegram{}, true).Handler()
+	binding := testControlBinding(t, verified)
+	if binding != testControlBinding(t, verified) || binding == testControlBinding(t, switched) {
+		t.Fatal("instance binding does not have handler lifetime")
 	}
+
+	for _, action := range []string{"/reset", "/time/set", "/time/advance", "/time/clear", "/jobs/run-due", "/digests/reconcile"} {
+		req := httptest.NewRequest(http.MethodPost, controlActionPrefix+action, nil)
+		for _, provided := range []string{"", binding} {
+			req.Header.Set(controlBindingHeader, provided)
+			rec := httptest.NewRecorder()
+			switched.ServeHTTP(rec, req)
+			if rec.Code != http.StatusPreconditionFailed {
+				t.Fatalf("wrong instance %s: status=%d, want 412", action, rec.Code)
+			}
+		}
+	}
+	for _, path := range []string{"/control/e2e/reset", "/control/time/set", "/control/time/advance", "/control/time/clear", "/control/jobs/run-due", "/control/digests/reconcile"} {
+		rec := httptest.NewRecorder()
+		verified.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, path, nil))
+		if rec.Code != http.StatusNotFound {
+			t.Fatalf("legacy action %s: status=%d, want 404", path, rec.Code)
+		}
+	}
+	if switchedStore.resetCalls != 0 || switchedStore.clockOverrideCalls != 0 ||
+		verifiedStore.resetCalls != 0 || verifiedStore.clockOverrideCalls != 0 {
+		t.Fatal("unbound request touched control state")
+	}
+}
+
+func testControlBinding(t *testing.T, handler http.Handler) string {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/control/e2e/identity", nil))
+	var identity e2eControlIdentity
+	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &identity) != nil || identity.Binding == "" {
+		t.Fatalf("identity unavailable: status=%d", rec.Code)
+	}
+	return identity.Binding
 }
 
 func TestHandleE2EResetReturnsResultAndIgnoresDeleteFailures(t *testing.T) {
@@ -191,9 +230,11 @@ func TestHandleE2EResetReturnsResultAndIgnoresDeleteFailures(t *testing.T) {
 	}
 	service := newControlTestService(store, tg, true)
 
-	req := httptest.NewRequest(http.MethodPost, "/control/e2e/reset", nil)
+	handler := service.Handler()
+	req := httptest.NewRequest(http.MethodPost, controlActionPrefix+"/reset", nil)
+	req.Header.Set(controlBindingHeader, testControlBinding(t, handler))
 	rec := httptest.NewRecorder()
-	service.Handler().ServeHTTP(rec, req)
+	handler.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("reset handler code = %d, want %d", rec.Code, http.StatusOK)
 	}
@@ -247,9 +288,11 @@ func TestHandleE2EResetMissingSettingsStillReturnsOK(t *testing.T) {
 		},
 	}, &fakeTelegram{}, true)
 
-	req := httptest.NewRequest(http.MethodPost, "/control/e2e/reset", nil)
+	handler := service.Handler()
+	req := httptest.NewRequest(http.MethodPost, controlActionPrefix+"/reset", nil)
+	req.Header.Set(controlBindingHeader, testControlBinding(t, handler))
 	rec := httptest.NewRecorder()
-	service.Handler().ServeHTTP(rec, req)
+	handler.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("reset handler code = %d, want %d", rec.Code, http.StatusOK)
 	}

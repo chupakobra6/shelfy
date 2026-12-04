@@ -2,6 +2,8 @@ package scheduler
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/subtle"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -19,23 +21,47 @@ import (
 const (
 	controlRunDueSettleTimeout      = 5 * time.Second
 	controlRunDueSettlePollInterval = 100 * time.Millisecond
+	controlActionPrefix             = "/control/e2e/actions"
+	controlBindingHeader            = "X-Shelfy-Control-Binding"
 )
 
 func (s *Service) Handler() http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("/control/time/set", s.handleSetTime)
-	mux.HandleFunc("/control/time/advance", s.handleAdvanceTime)
-	mux.HandleFunc("/control/time/clear", s.handleClearTime)
-	mux.HandleFunc("/control/jobs/run-due", s.handleRunDue)
-	mux.HandleFunc("/control/digests/reconcile", s.handleReconcile)
-	if s.enableE2EReset {
-		mux.HandleFunc("/control/e2e/identity", s.handleE2EIdentity)
-		mux.HandleFunc("/control/e2e/reset", s.handleE2EReset)
+	if !s.enableE2EControl {
+		return mux
 	}
+	binding := rand.Text()
+	mux.HandleFunc("/control/e2e/identity", func(w http.ResponseWriter, r *http.Request) {
+		s.handleE2EIdentity(w, r, binding)
+	})
+	actions := http.NewServeMux()
+	actions.HandleFunc("/time/set", s.handleSetTime)
+	actions.HandleFunc("/time/advance", s.handleAdvanceTime)
+	actions.HandleFunc("/time/clear", s.handleClearTime)
+	actions.HandleFunc("/jobs/run-due", s.handleRunDue)
+	actions.HandleFunc("/digests/reconcile", s.handleReconcile)
+	actions.HandleFunc("/reset", s.handleE2EReset)
+	mux.Handle(controlActionPrefix+"/", requireControlBinding(binding, http.StripPrefix(controlActionPrefix, actions)))
 	return mux
 }
 
-func (s *Service) handleE2EIdentity(w http.ResponseWriter, r *http.Request) {
+func requireControlBinding(binding string, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if subtle.ConstantTimeCompare([]byte(binding), []byte(r.Header.Get(controlBindingHeader))) != 1 {
+			http.Error(w, "Shelfy control instance was not verified for this request", http.StatusPreconditionFailed)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+type e2eControlIdentity struct {
+	UserID  int64  `json:"user_id"`
+	BotID   int64  `json:"bot_id"`
+	Binding string `json:"binding"`
+}
+
+func (s *Service) handleE2EIdentity(w http.ResponseWriter, r *http.Request, binding string) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
@@ -47,7 +73,7 @@ func (s *Service) handleE2EIdentity(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
-	_ = json.NewEncoder(w).Encode(map[string]int64{"user_id": s.e2eTestUserID, "bot_id": bot.ID})
+	_ = json.NewEncoder(w).Encode(e2eControlIdentity{UserID: s.e2eTestUserID, BotID: bot.ID, Binding: binding})
 }
 
 func (s *Service) handleSetTime(w http.ResponseWriter, r *http.Request) {
