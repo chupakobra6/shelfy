@@ -81,6 +81,15 @@ SET draft_payload = $2,
     updated_at = NOW()
 WHERE id = $1;
 
+-- name: DisableDraftCleanerIfReady :one
+UPDATE draft_sessions
+SET draft_payload = jsonb_set(draft_payload, '{cleaner_pending}', 'false'),
+    updated_at = NOW()
+WHERE id = $1 AND status = 'ready'
+RETURNING id, trace_id, user_id, chat_id, source_kind, status, source_message_id, draft_message_id, feedback_message_id,
+          draft_name, draft_expires_on, raw_deadline_phrase, draft_payload, cleanup_after, created_at, updated_at,
+          confirmed_product_id, edit_prompt_message_id;
+
 -- name: ListStaleDraftSessions :many
 SELECT id, trace_id, user_id, chat_id, source_kind, status, source_message_id, draft_message_id, feedback_message_id,
        draft_name, draft_expires_on, raw_deadline_phrase, draft_payload, cleanup_after, created_at, updated_at,

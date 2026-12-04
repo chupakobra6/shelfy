@@ -4,16 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
-	"net"
 	"strings"
 	"time"
 
 	"github.com/igor/shelfy/internal/domain"
 	"github.com/igor/shelfy/internal/jobs"
 	"github.com/igor/shelfy/internal/observability"
+	"github.com/igor/shelfy/internal/storage/postgres"
 	"github.com/igor/shelfy/internal/telegram"
-	"github.com/jackc/pgx/v5/pgconn"
 )
 
 const transientInputCleanupTTL = 6 * time.Second
@@ -178,45 +176,13 @@ func (s *Service) rejectIngest(ctx context.Context, payload jobs.IngestPayload, 
 }
 
 func (s *Service) retryMessageStore(ctx context.Context, operation string, attempt func() error) error {
-	for delay := time.Second; ; delay = min(delay*2, 30*time.Second) {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		err := attempt()
-		if err == nil || !isTransientMessageStoreError(err) {
-			return err
-		}
-		if err := ctx.Err(); err != nil {
-			return err
-		}
+	return postgres.RetryTransient(ctx, attempt, func(err error, delay time.Duration) {
 		s.logger.WarnContext(ctx, "message_ingest_storage_retrying", observability.LogAttrs(ctx,
 			"operation", operation,
 			"retry_delay", delay,
 			"error", err,
 		)...)
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(delay):
-		}
-	}
-}
-
-func isTransientMessageStoreError(err error) bool {
-	var dbError *pgconn.PgError
-	if errors.As(err, &dbError) {
-		switch dbError.Code {
-		case "08000", "08001", "08003", "08006", "08007", // Connection exceptions.
-			"40001", "40P01", "55P03", // Transaction contention.
-			"53300", "57P01", "57P02", "57P03": // Server capacity or availability.
-			return true
-		default:
-			return false
-		}
-	}
-	var networkError *net.OpError
-	return pgconn.SafeToRetry(err) || pgconn.Timeout(err) || errors.As(err, &networkError) ||
-		errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF)
+	})
 }
 
 func (s *Service) tryHandleTextFast(ctx context.Context, payload jobs.IngestPayload) (bool, error) {

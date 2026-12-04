@@ -208,13 +208,7 @@ func (s *Service) publishDraftCard(ctx context.Context, draftID int64) error {
 		}
 		return s.store.SetDraftMessageID(ctx, draftID, message.MessageID)
 	}
-	err = s.tg.EditMessageText(ctx, telegram.EditMessageTextRequest{
-		ChatID:      draft.ChatID,
-		MessageID:   *draft.DraftMessageID,
-		Text:        text,
-		ParseMode:   "HTML",
-		ReplyMarkup: markup,
-	})
+	err = s.editDraftCard(ctx, draft, text, markup)
 	if err == nil {
 		return nil
 	}
@@ -231,6 +225,16 @@ func (s *Service) publishDraftCard(ctx context.Context, draftID int64) error {
 		return sendErr
 	}
 	return s.store.SetDraftMessageID(ctx, draftID, message.MessageID)
+}
+
+func (s *Service) editDraftCard(ctx context.Context, draft domain.DraftSession, text string, markup *telegram.InlineKeyboardMarkup) error {
+	return s.tg.EditMessageText(ctx, telegram.EditMessageTextRequest{
+		ChatID:      draft.ChatID,
+		MessageID:   *draft.DraftMessageID,
+		Text:        text,
+		ParseMode:   "HTML",
+		ReplyMarkup: markup,
+	})
 }
 
 func (s *Service) sendFailure(ctx context.Context, payload jobs.IngestPayload, originalErr error) error {

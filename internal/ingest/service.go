@@ -91,7 +91,7 @@ func (s *Service) TryHandleTextFast(ctx context.Context, payload jobs.IngestPayl
 	if err != nil {
 		return false, err
 	}
-	if err := s.enqueueBackgroundCleaner(ctx, payload, draft, result.Trace.NormalizedInput); err != nil {
+	if err := s.finishFastTextCleaner(ctx, payload, draft, result.Trace.NormalizedInput); err != nil {
 		return false, err
 	}
 	return true, nil
@@ -122,7 +122,49 @@ func (s *Service) ResumeTextFast(ctx context.Context, draft domain.DraftSession)
 		return err
 	}
 	normalizedInput, _ := draft.DraftPayload[domain.DraftPayloadKeyNormalizedInput].(string)
-	return s.enqueueBackgroundCleaner(ctx, payload, draft, normalizedInput)
+	return s.finishFastTextCleaner(ctx, payload, draft, normalizedInput)
+}
+
+func (s *Service) finishFastTextCleaner(ctx context.Context, payload jobs.IngestPayload, draft domain.DraftSession, normalizedInput string) error {
+	ctx = observability.WithDraftID(ctx, draft.ID)
+	err := s.retryFastCleanerStore(ctx, "enqueue", func() error {
+		return s.enqueueBackgroundCleaner(ctx, payload, draft, normalizedInput)
+	})
+	if err == nil || ctx.Err() != nil {
+		return err
+	}
+	s.logger.WarnContext(ctx, "fast_text_cleaner_enqueue_rejected", observability.LogAttrs(ctx,
+		"source_message_id", ptrValue(draft.SourceMessageID),
+		"error", err,
+	)...)
+
+	var current domain.DraftSession
+	var ready bool
+	if err := s.retryFastCleanerStore(ctx, "disable", func() error {
+		var updateErr error
+		current, ready, updateErr = s.store.DisableDraftCleanerIfReady(ctx, draft.ID)
+		return updateErr
+	}); err != nil || !ready {
+		return err
+	}
+	if current.DraftMessageID == nil {
+		return nil
+	}
+	text, markup, err := s.ui.DraftCard(current)
+	if err != nil {
+		return err
+	}
+	return s.editDraftCard(ctx, current, text, markup)
+}
+
+func (s *Service) retryFastCleanerStore(ctx context.Context, operation string, attempt func() error) error {
+	return postgres.RetryTransient(ctx, attempt, func(err error, delay time.Duration) {
+		s.logger.WarnContext(ctx, "fast_text_cleaner_storage_retrying", observability.LogAttrs(ctx,
+			"operation", operation,
+			"retry_delay", delay,
+			"error", err,
+		)...)
+	})
 }
 
 func (s *Service) ProcessJob(ctx context.Context, job jobs.Envelope) error {

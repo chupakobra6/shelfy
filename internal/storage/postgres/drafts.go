@@ -52,6 +52,18 @@ func (s *Store) GetDraftSession(ctx context.Context, draftID int64) (domain.Draf
 	return draftFromModel(row)
 }
 
+func (s *Store) DisableDraftCleanerIfReady(ctx context.Context, draftID int64) (domain.DraftSession, bool, error) {
+	row, err := s.queries.DisableDraftCleanerIfReady(ctx, draftID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.DraftSession{}, false, nil
+	}
+	if err != nil {
+		return domain.DraftSession{}, false, err
+	}
+	draft, err := draftFromModel(row)
+	return draft, err == nil, err
+}
+
 func (s *Store) FindDraftSessionByTraceID(ctx context.Context, traceID string) (domain.DraftSession, bool, error) {
 	row, err := s.queries.GetDraftSessionByTraceID(ctx, traceID)
 	if err != nil {

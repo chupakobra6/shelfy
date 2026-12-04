@@ -55,6 +55,42 @@ func (q *Queries) CreateDraftSession(ctx context.Context, arg CreateDraftSession
 	return id, err
 }
 
+const disableDraftCleanerIfReady = `-- name: DisableDraftCleanerIfReady :one
+UPDATE draft_sessions
+SET draft_payload = jsonb_set(draft_payload, '{cleaner_pending}', 'false'),
+    updated_at = NOW()
+WHERE id = $1 AND status = 'ready'
+RETURNING id, trace_id, user_id, chat_id, source_kind, status, source_message_id, draft_message_id, feedback_message_id,
+          draft_name, draft_expires_on, raw_deadline_phrase, draft_payload, cleanup_after, created_at, updated_at,
+          confirmed_product_id, edit_prompt_message_id
+`
+
+func (q *Queries) DisableDraftCleanerIfReady(ctx context.Context, id int64) (DraftSession, error) {
+	row := q.db.QueryRow(ctx, disableDraftCleanerIfReady, id)
+	var i DraftSession
+	err := row.Scan(
+		&i.ID,
+		&i.TraceID,
+		&i.UserID,
+		&i.ChatID,
+		&i.SourceKind,
+		&i.Status,
+		&i.SourceMessageID,
+		&i.DraftMessageID,
+		&i.FeedbackMessageID,
+		&i.DraftName,
+		&i.DraftExpiresOn,
+		&i.RawDeadlinePhrase,
+		&i.DraftPayload,
+		&i.CleanupAfter,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.ConfirmedProductID,
+		&i.EditPromptMessageID,
+	)
+	return i, err
+}
+
 const getDraftSession = `-- name: GetDraftSession :one
 SELECT id, trace_id, user_id, chat_id, source_kind, status, source_message_id, draft_message_id, feedback_message_id,
        draft_name, draft_expires_on, raw_deadline_phrase, draft_payload, cleanup_after, created_at, updated_at,
