@@ -12,7 +12,7 @@ help:
 	@printf "  make tidy             # refresh go.mod and go.sum\n"
 	@printf "  make runtime-base     # build the shared runtime image once if it is missing\n"
 	@printf "  make runtime-base-rebuild # force-rebuild the shared runtime image\n"
-	@printf "  make dev              # start local docker compose stack in the background\n"
+	@printf "  make dev              # start the local Compose stack and wait for startup readiness\n"
 	@printf "  make down             # stop local docker compose stack\n"
 	@printf "  make logs             # follow app logs (telegram-api, pipeline-worker, scheduler-worker)\n"
 	@printf "  make logs-db          # follow postgres logs only\n"
@@ -86,7 +86,7 @@ lint: fmt-check
 
 dev: prepare
 	$(MAKE) ensure-runtime-base
-	docker compose up --build -d
+	docker compose up --build --wait --wait-timeout 60
 
 up: ensure-runtime-base
 	docker compose up --build

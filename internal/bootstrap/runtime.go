@@ -2,6 +2,7 @@ package bootstrap
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"os"
 
@@ -36,6 +37,12 @@ func Load(ctx context.Context, ensureTmpDir bool) (Runtime, error) {
 	store, err := postgres.Open(ctx, cfg.DatabaseURL, logger)
 	if err != nil {
 		return Runtime{}, err
+	}
+	if path := os.Getenv("SHELFY_READY_FILE"); path != "" {
+		if err := os.WriteFile(path, nil, 0o600); err != nil {
+			store.Close()
+			return Runtime{}, fmt.Errorf("mark local startup ready: %w", err)
+		}
 	}
 	return Runtime{
 		Config: cfg,

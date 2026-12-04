@@ -1,5 +1,16 @@
 x-runtime-base-image: &runtime-base-image ${SHELFY_RUNTIME_BASE_IMAGE:-shelfy-runtime-base:vosk-lib-0.3.45-small-ru-0.22}
 
+x-app-startup: &app-startup
+  environment:
+    SHELFY_READY_FILE: /run/shelfy/ready
+  tmpfs:
+    - /run/shelfy:mode=0700
+  healthcheck:
+    test: ["CMD-SHELL", 'test -f "$$SHELFY_READY_FILE"']
+    interval: 2s
+    timeout: 1s
+    retries: 30
+
 services:
   runtime-base:
     image: *runtime-base-image
@@ -19,7 +30,8 @@ services:
     volumes:
       - shelfy-postgres:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U shelfy -d shelfy"]
+      # The image initializes through a Unix-only server. Migrations use TCP.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U shelfy -d shelfy"]
       interval: 5s
       timeout: 5s
       retries: 20
@@ -39,6 +51,7 @@ services:
     restart: "no"
 
   telegram-api:
+    <<: *app-startup
     build:
       context: .
       dockerfile: Dockerfile
@@ -59,6 +72,7 @@ services:
       - ./tmp:/tmp/shelfy
 
   pipeline-worker:
+    <<: *app-startup
     build:
       context: .
       dockerfile: Dockerfile
@@ -80,6 +94,7 @@ services:
       - ./tmp:/tmp/shelfy
 
   scheduler-worker:
+    <<: *app-startup
     build:
       context: .
       dockerfile: Dockerfile
